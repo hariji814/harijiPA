@@ -1,0 +1,68 @@
+{
+  "slug": "notion-todoist",
+  "toolA": "Notion",
+  "toolASlug": "notion",
+  "toolB": "Todoist",
+  "toolBSlug": "todoist",
+  "tagline": "Turn Notion pages into Todoist tasks and keep both in sync",
+  "metaTitle": "How to Sync Notion with Todoist: Tasks from Your Pages",
+  "metaDescription": "Stop retyping Notion action items into Todoist. harijiPA pulls tasks from project pages and meeting notes, then marks them done in Notion. See the setup steps.",
+  "keywords": [
+    "Notion Todoist integration",
+    "Notion to Todoist tasks",
+    "Notion Todoist automation",
+    "sync Notion and Todoist",
+    "planning to task list automation"
+  ],
+  "intro": "Notion is where plans live. Todoist is where tasks get done. The divide between planning documents and actionable to-do lists means action items get buried in pages while your Todoist inbox doesn't reflect what your plans require. harijiPA connects the two so plans translate automatically into tasks.",
+  "useCases": [
+    {
+      "title": "Extract tasks from Notion project pages",
+      "description": "harijiPA reads project pages, identifies action items and checkbox items, and creates corresponding Todoist tasks with due dates pulled from any dates mentioned in the page content."
+    },
+    {
+      "title": "Weekly review sync",
+      "description": "During weekly reviews in Notion, action items you capture in your review page automatically become tasks for the coming week, closing the loop between reflection and execution."
+    },
+    {
+      "title": "Meeting notes to tasks",
+      "description": "Action items captured in meeting notes become tasks assigned to the right project, so next-step commitments from meetings don't live only in documents."
+    },
+    {
+      "title": "Todoist completion synced to Notion",
+      "description": "When you complete a task, harijiPA marks the corresponding checkbox on the project page as checked, keeping your pages current with actual task completion status."
+    },
+    {
+      "title": "Goal tracking across both tools",
+      "description": "Quarterly goals generate tasks that break down each goal into actionable steps, ensuring your big-picture plans have concrete daily actions attached."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Notion and Todoist to harijiPA",
+      "description": "Authorize harijiPA with your Notion workspace (selecting the relevant pages/databases) and your Todoist account."
+    },
+    {
+      "step": "Configure sync direction and frequency",
+      "description": "Choose whether sync runs one-way from pages to tasks, the other direction, or bidirectionally. Set how often harijiPA should check for new items to sync."
+    },
+    {
+      "step": "harijiPA bridges planning and execution",
+      "description": "Plans become tasks automatically. Completed tasks are reflected back in the planning pages. Your planning and execution systems become one coherent workflow."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA sync Notion database items (not just page content) to Todoist?",
+      "answer": "Yes. harijiPA can read databases and create tasks from database entries, mapping database properties (like due date, assignee, priority) to task attributes."
+    },
+    {
+      "question": "What happens if I edit a task after harijiPA has synced it from its source page?",
+      "answer": "By default, edits to the task don't overwrite the source page. harijiPA treats the task list as the execution layer and the pages as the planning layer. You can configure bidirectional sync if you want changes on either side to update the other."
+    },
+    {
+      "question": "Does harijiPA handle checkbox blocks specifically?",
+      "answer": "Yes. harijiPA recognizes checkbox blocks as tasks and can toggle them when the corresponding task is completed, keeping your pages accurate."
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "slug": "asana-salesforce",
+  "toolA": "Asana",
+  "toolASlug": "asana",
+  "toolB": "Salesforce",
+  "toolBSlug": "salesforce",
+  "tagline": "Link client project tasks in Asana to Salesforce opportunities and accounts",
+  "metaTitle": "Asana + Salesforce Integration: Closed Deals to Projects",
+  "metaDescription": "Start delivery the moment a deal closes. harijiPA creates an Asana project from each closed Salesforce deal and flags risks. See the setup steps.",
+  "keywords": [
+    "Asana Salesforce integration",
+    "Asana Salesforce automation",
+    "CRM project management integration",
+    "connect Asana and Salesforce",
+    "Salesforce Asana sync",
+    "client project CRM automation"
+  ],
+  "intro": "Sales teams close deals in Salesforce while delivery teams execute projects in Asana, but the two rarely communicate. Account managers lack visibility into project delivery status without asking the delivery team directly. Delivery teams lack the account context that lives in the CRM. The result is a gap between what was sold and what is being delivered, with both teams working from incomplete information.\n\nharijiPA bridges the two so project delivery and client relationship management work together. When an opportunity closes, harijiPA automatically creates a project with the right structure and assigns the delivery team. As project milestones are reached, harijiPA updates the account record so account managers always know where delivery stands without interrupting the project team.\n\nThis integration is critical for professional services firms, SaaS companies with implementation teams, and agencies that need tight alignment between sales commitments and project delivery.",
+  "useCases": [
+    {
+      "title": "Create Asana projects from closed Salesforce opportunities",
+      "description": "When an opportunity reaches Closed Won, harijiPA automatically creates a corresponding project, assigns the delivery team, and populates tasks based on the contracted scope of work."
+    },
+    {
+      "title": "Sync project milestones to account records",
+      "description": "When milestones are completed, harijiPA updates the associated account with delivery status notes, giving account managers real-time project health visibility inside their CRM."
+    },
+    {
+      "title": "Escalate at-risk projects to account owners",
+      "description": "When a project is flagged as at-risk or significantly overdue, harijiPA creates a CRM task for the account owner to initiate a client conversation before the relationship is affected."
+    },
+    {
+      "title": "Log delivery milestones as Salesforce activities",
+      "description": "Key project events, phase completions, go-live milestones, issue resolutions, are automatically logged as activity records, building a complete client history without manual data entry."
+    },
+    {
+      "title": "Upsell triggers from project completion",
+      "description": "When a project is marked complete, harijiPA creates a follow-up task for the account manager to explore renewal or upsell opportunities while the client relationship is at its strongest."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Asana and Salesforce to harijiPA",
+      "description": "Authorize harijiPA to access your workspace and organization. Map opportunity fields to project fields so data transfers accurately between the two tools."
+    },
+    {
+      "step": "Configure triggers and account mappings",
+      "description": "Define which opportunity stages trigger project creation, which milestone events update CRM records, and how accounts are linked to projects."
+    },
+    {
+      "step": "harijiPA keeps delivery and CRM in sync",
+      "description": "harijiPA monitors both tools and propagates relevant events bidirectionally, ensuring sales and delivery teams always share an accurate, up-to-date view of each client engagement."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA create different Asana project templates based on Salesforce opportunity type?",
+      "answer": "Yes. You can configure harijiPA to select project templates based on opportunity fields such as product line, contract value, or opportunity type, ensuring each project starts with the right task structure."
+    },
+    {
+      "question": "How does harijiPA handle accounts with multiple active projects?",
+      "answer": "harijiPA links each project to the specific opportunity that generated it. Account-level summaries aggregate all linked projects so account managers see a complete delivery picture."
+    },
+    {
+      "question": "Can harijiPA sync project budgets to opportunity values?",
+      "answer": "harijiPA can read contract value from the CRM and populate a custom project field for budget tracking. Actual-versus-planned budget analysis requires connecting your financial data source as well."
+    }
+  ]
+}

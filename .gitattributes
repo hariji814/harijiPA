@@ -1,0 +1,11 @@
+apps/api/openapi.json linguist-generated=true
+libs/shared/ts/src/api/generated/schema.d.ts linguist-generated=true
+
+# Keep files executed by Linux/WSL tools as LF even on Windows checkouts.
+mise.toml text eol=lf
+*.sh text eol=lf
+*.fish text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+*.Dockerfile text eol=lf
+Caddyfile text eol=lf

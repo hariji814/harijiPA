@@ -1,0 +1,68 @@
+{
+  "slug": "slack-notion",
+  "toolA": "Slack",
+  "toolASlug": "slack",
+  "toolB": "Notion",
+  "toolBSlug": "notion",
+  "tagline": "Save Slack conversations and decisions to Notion automatically",
+  "metaTitle": "Slack + Notion Integration: Threads to a Notion Decision Log",
+  "metaDescription": "Save decisions from Slack threads and notes from huddles straight into Notion. harijiPA captures shared knowledge before it scrolls away. See the setup steps.",
+  "keywords": [
+    "Slack Notion integration",
+    "save Slack to Notion",
+    "Slack Notion automation",
+    "Slack thread to Notion page",
+    "team knowledge base from Slack"
+  ],
+  "intro": "Slack is where decisions get made and knowledge gets shared — and then immediately buried under the next conversation. Important context, architectural decisions, and team agreements disappear into an ever-scrolling chat history that becomes impossible to search meaningfully after a few months.\n\nharijiPA preserves that knowledge in Notion automatically. When a decision is made in a thread, harijiPA captures it as a decision log entry. When a helpful how-to is shared in a channel, harijiPA converts it into a page. The institutional knowledge your team generates in chat becomes permanently accessible in your knowledge base.",
+  "useCases": [
+    {
+      "title": "Decision log from Slack threads",
+      "description": "harijiPA monitors channels for decision discussions and automatically creates structured Notion entries capturing the decision, rationale, and participants so decisions are documented without extra effort."
+    },
+    {
+      "title": "Meeting notes from Slack huddles",
+      "description": "After a Slack huddle or quick sync, harijiPA compiles a summary from the post-meeting thread and creates a formatted meeting notes page with action items and owners."
+    },
+    {
+      "title": "Knowledge sharing capture",
+      "description": "When a team member shares a useful tip, guide, or process explanation in a channel, harijiPA can save it to the relevant section of the knowledge base so it doesn't disappear."
+    },
+    {
+      "title": "Project update documentation",
+      "description": "Regular status updates posted in project channels get automatically appended to the corresponding project page, creating a living project history."
+    },
+    {
+      "title": "Onboarding content creation",
+      "description": "Frequently asked questions in channels get flagged and converted to FAQ entries, building your team onboarding documentation from real new-hire questions."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Slack and Notion to harijiPA",
+      "description": "Authorize harijiPA in your Slack workspace and Notion account. Select which channels harijiPA should monitor and which workspace it should write to."
+    },
+    {
+      "step": "Define capture rules",
+      "description": "Specify what harijiPA should capture: threads with a specific emoji reaction, messages in designated channels, or content matching certain keywords. Set the destination for each rule."
+    },
+    {
+      "step": "Build your knowledge base automatically",
+      "description": "harijiPA runs continuously in the background. Team members can also trigger capture manually by reacting to a message with a specific emoji that tells harijiPA to save it."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can team members trigger Notion saves from Slack without harijiPA's intervention?",
+      "answer": "Yes. You can configure a specific emoji reaction (like a bookmark emoji) that any team member can add to a message to trigger harijiPA to save it as a page. This gives the team control while automating the capture."
+    },
+    {
+      "question": "Does harijiPA capture entire threads or just individual messages?",
+      "answer": "By default harijiPA captures entire threads when a capture is triggered, preserving the full conversation context. You can configure it to capture only the parent message or a summarized version of the thread."
+    },
+    {
+      "question": "Will harijiPA create new pages or add to existing ones?",
+      "answer": "Both behaviors are configurable. Project updates can append to existing project pages while standalone knowledge snippets create new pages. You define the logic based on your page structure."
+    }
+  ]
+}

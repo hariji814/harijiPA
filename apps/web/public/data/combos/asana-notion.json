@@ -1,0 +1,68 @@
+{
+  "slug": "asana-notion",
+  "toolA": "Asana",
+  "toolASlug": "asana",
+  "toolB": "Notion",
+  "toolBSlug": "notion",
+  "tagline": "Connect Asana project management with Notion documentation",
+  "metaTitle": "Asana + Notion Integration: Project Briefs in Notion",
+  "metaDescription": "Send Asana project briefs and milestone docs to Notion and show live task status there. harijiPA keeps plans and documentation in one place. See the setup steps.",
+  "keywords": [
+    "Asana Notion integration",
+    "Asana Notion automation",
+    "sync Asana to Notion",
+    "project management knowledge base",
+    "Asana Notion workflow"
+  ],
+  "intro": "Asana tracks the work. Notion holds the context. Most teams use them in isolation, leading to project documentation that doesn't reflect current task status and task lists that lack the strategic context needed to prioritize correctly. harijiPA creates a live connection between them.",
+  "useCases": [
+    {
+      "title": "Project briefs from Asana to Notion",
+      "description": "When a new project is created, harijiPA generates a corresponding brief page with goals, stakeholders, and timeline extracted from the project description."
+    },
+    {
+      "title": "Milestone documentation",
+      "description": "When milestones are reached, harijiPA creates documentation entries capturing what was delivered, decisions made, and lessons learned."
+    },
+    {
+      "title": "Asana task status in Notion",
+      "description": "Project pages show live task completion percentages, giving stakeholders project health visibility in the tool they already use."
+    },
+    {
+      "title": "Project retrospective generation",
+      "description": "At project completion, harijiPA compiles task history into a structured retrospective template covering what went well, what didn't, and key learnings."
+    },
+    {
+      "title": "Resource documentation sync",
+      "description": "Files and documents linked in tasks are automatically referenced in the corresponding project page, creating a unified resource hub."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Asana and Notion to harijiPA",
+      "description": "Authorize harijiPA with your workspace and account. Select which projects to sync."
+    },
+    {
+      "step": "Map projects to documentation sections",
+      "description": "Define which Notion section receives documentation for each Asana project or project type. harijiPA handles all the content creation and updates."
+    },
+    {
+      "step": "Maintain living project documentation",
+      "description": "As project status evolves, the documentation stays current automatically. Your knowledge base reflects project reality without manual maintenance."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA sync custom fields to database properties?",
+      "answer": "Yes. Custom fields (like budget, client name, or phase) map to database properties, preserving all project metadata in your knowledge base."
+    },
+    {
+      "question": "Does harijiPA work with Asana portfolios?",
+      "answer": "Yes. harijiPA can create pages for portfolios that aggregate status across all included projects, giving leadership a portfolio-level view in the documentation space."
+    },
+    {
+      "question": "Can Notion documents link back to the source tasks?",
+      "answer": "Yes. harijiPA includes the task or project URL in every entry it creates, so readers can navigate directly to the source for full task history."
+    }
+  ]
+}

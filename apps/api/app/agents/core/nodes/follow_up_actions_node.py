@@ -1,0 +1,244 @@
+"""Follow-up actions node: suggests contextual follow-up actions.
+
+From conversation context and tool usage.
+"""
+
+import time
+from typing import cast
+
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolCall
+from langchain_core.runnables import RunnableConfig
+from langgraph.store.base import BaseStore
+from langgraph.types import StreamWriter
+from pydantic import BaseModel, Field
+
+from app.agents.context.slots import is_gaia_authored_note
+from app.agents.core.integration_capabilities import get_user_integration_capabilities
+from app.agents.llm.client import ainvoke_structured
+from app.agents.tools.core.registry import get_tool_registry
+from app.constants.general import CALL_EXECUTOR_NAME
+from app.constants.log_tags import LogTag
+from app.db.repositories.conversations import conversation_repository
+from app.models.agent_models import (
+    config_agent_name,
+    current_stream_writer,
+    read_agent_configurable,
+)
+from app.models.stream_events import MainResponseCompleteFrame
+from app.override.langgraph_bigtool.utils import State
+from app.services.latency_metrics import observe_graph_node
+from app.templates.docstrings.follow_up_actions_tool_docs import (
+    SUGGEST_FOLLOW_UP_ACTIONS,
+)
+from shared.py.wide_events import log
+
+
+class FollowUpActions(BaseModel):
+    """Data structure for follow-up action suggestions."""
+
+    actions: list[str] = Field(
+        description="Array of 2-4 follow-up action suggestions for the user. Each action should be clear, actionable, contextually relevant, and short (aim under ~30 characters)."
+    )
+
+
+# How many trailing conversation messages to scan for already-shown suggestions.
+_PREVIOUS_ACTIONS_MESSAGE_WINDOW = 10
+
+
+async def generate_follow_up_actions(
+    context_text: str,
+    user_id: str | None,
+    config: RunnableConfig,
+    *,
+    conversation_id: str | None,
+) -> list[str]:
+    """Generate 2-4 contextual follow-up suggestions from conversation context.
+
+    Shared by the comms end-graph hook and the background executor's final
+    result message so suggestions are produced consistently in both paths.
+    Returns an empty list on any failure (never raises), logged at error level:
+    suggestions are optional and must never cost the user the turn's answer.
+    """
+    try:
+        if user_id:
+            tool_names = (await get_user_integration_capabilities(user_id)).tool_names
+        else:
+            # Fallback to all tools if user_id not available
+            tool_registry = await get_tool_registry()
+            tool_names = tool_registry.get_tool_names()
+
+        # Suggestions already shown in this conversation's recent messages, so
+        # the generator can avoid repeating them and detect suggestion fatigue.
+        previous_actions = (
+            await conversation_repository.get_recent_follow_up_actions(
+                user_id, conversation_id, window=_PREVIOUS_ACTIONS_MESSAGE_WINDOW
+            )
+            if user_id and conversation_id
+            else []
+        )
+
+        # STATIC prompt prefix (the system message) + DYNAMIC per-user/per-turn
+        # context. The byte-identical static prefix lets this call benefit from any
+        # upstream prompt caching and reduces throughput/latency.
+        dynamic_context = (
+            f"Available tools: {tool_names}\n"
+            f"Previously suggested actions (already shown to the user): {previous_actions}\n"
+            f"Context: {context_text}"
+        )
+
+        result = await ainvoke_structured(
+            FollowUpActions,
+            [
+                SystemMessage(content=SUGGEST_FOLLOW_UP_ACTIONS),
+                SystemMessage(
+                    content=dynamic_context,
+                    additional_kwargs={
+                        "dynamic_context": True,
+                        "memory_message": True,
+                    },
+                ),
+                # The context text already lives in the dynamic-context system
+                # message above — sending it again as the human message was a
+                # pure duplicate (~350 tokens of per-turn uncached weight).
+            ],
+            label="follow_up_actions",
+            config=cast(
+                RunnableConfig,
+                {
+                    **config,
+                    "silent": True,  # top-level flag
+                    # Canonical location messages-stream consumers read
+                    # (metadata.get("silent")); without it this call's tokens
+                    # leak into the assistant response. See memory/extraction.py.
+                    "metadata": {**config.get("metadata", {}), "silent": True},
+                },
+            ),
+        )
+        return result.actions or []
+    except Exception as e:
+        log.error(
+            f"{LogTag.AGENT} Follow-up action generation failed",
+            user_id=user_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return []
+
+
+async def follow_up_actions_node(state: State, config: RunnableConfig, store: BaseStore) -> State:  # noqa: ARG001 -- execute_hooks() passes state/config/store positionally
+    """Analyze conversation context and stream relevant follow-up actions (timed)."""
+    start = time.perf_counter()
+    try:
+        return await _follow_up_actions(state, config)
+    finally:
+        observe_graph_node(
+            time.perf_counter() - start,
+            node="follow_up_actions",
+            agent=config_agent_name(config),
+        )
+
+
+async def _follow_up_actions(state: State, config: RunnableConfig) -> State:
+    """Analyze conversation context and stream relevant follow-up actions.
+
+    Follow-up actions are streamed, not stored in state.
+    """
+    # A background turn (a workflow, the day-zero hello) has no one reading its stream.
+    if read_agent_configurable(config).execution_mode == "background":
+        return state
+    # Send completion marker as soon as follow-up actions start
+    writer = current_stream_writer()
+    try:
+        writer(MainResponseCompleteFrame(main_response_complete=True).model_dump(exclude_none=True))
+    except Exception as write_error:
+        # Stream is closed (user disconnected), no need to continue
+        log.debug(
+            f"{LogTag.AGENT} Stream already closed when sending completion marker",
+            error_type=type(write_error).__name__,
+        )
+        return state
+
+    # harijiPA's own notes are not part of the exchange the user is having.
+    messages = [m for m in state.get("messages", []) if not is_gaia_authored_note(m)]
+
+    # When delegated to a background executor, it produces the user-visible
+    # answer separately with its own follow-ups; emitting here would attach
+    # to the intermediate ack, which flashes then vanishes.
+    if _delegated_to_executor(messages):
+        log.debug(f"{LogTag.AGENT} Skipping comms follow-ups: turn delegated to executor")
+        return state
+
+    # Skip if insufficient conversation history for meaningful suggestions
+    if not messages or len(messages) < 2:
+        _safe_write_actions(writer, [])
+        return state
+
+    configurable = read_agent_configurable(config)
+    user_id = configurable.user_id
+    recent_messages = messages[-4:] if len(messages) > 4 else messages
+
+    log.set(
+        follow_up_actions={
+            "recent_message_count": len(recent_messages),
+            "user_id": user_id,
+        }
+    )
+
+    actions = await generate_follow_up_actions(
+        _pretty_print_messages(recent_messages),
+        user_id,
+        config,
+        conversation_id=configurable.conversation_id,
+    )
+    _safe_write_actions(writer, actions)
+    return state
+
+
+def _safe_write_actions(writer: StreamWriter, actions: list[str]) -> None:
+    """Stream follow-up actions, swallowing closed-stream errors."""
+    try:
+        writer({"follow_up_actions": actions})
+    except Exception as e:
+        log.debug(
+            f"{LogTag.AGENT} Stream closed when sending follow-up actions",
+            error_type=type(e).__name__,
+        )
+
+
+def _delegated_to_executor(messages: list[AnyMessage]) -> bool:
+    """Return whether the current turn invoked the call_executor tool.
+
+    Scoped to messages after the last human turn so a delegation from an
+    earlier turn doesn't suppress follow-ups on a later, non-delegating turn.
+    """
+    last_human = -1
+    for i in range(len(messages) - 1, -1, -1):
+        if isinstance(messages[i], HumanMessage):
+            last_human = i
+            break
+
+    call: ToolCall
+    for message in messages[last_human + 1 :]:
+        if not isinstance(message, AIMessage):
+            continue
+        for call in message.tool_calls:
+            if call["name"] == CALL_EXECUTOR_NAME:
+                return True
+    return False
+
+
+# Bounded follow-up context: an uncapped executor result (up to 64k) once
+# flowed verbatim into the request (measured: 65k-token follow-up, ~2% cache
+# hit). The NEWEST exchange is what follow-ups react to, so the cap keeps the tail.
+_FOLLOW_UP_CONTEXT_MAX_CHARS = 6_000
+
+
+def _pretty_print_messages(messages: list[AnyMessage], ignore_system_messages: bool = True) -> str:
+    pretty = ""
+    for message in messages:
+        if ignore_system_messages and isinstance(message, SystemMessage):
+            continue
+        pretty += message.pretty_repr()
+    # No length guard: slicing the tail of a shorter string already returns it
+    # whole, so the branch only added a boundary nothing can observe.
+    return pretty[-_FOLLOW_UP_CONTEXT_MAX_CHARS:]

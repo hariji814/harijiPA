@@ -1,0 +1,64 @@
+{
+  "slug": "stripe-notion",
+  "toolA": "Stripe",
+  "toolASlug": "stripe",
+  "toolB": "Notion",
+  "toolBSlug": "notion",
+  "tagline": "Build revenue dashboards and track payments inside Notion databases",
+  "metaTitle": "Stripe + Notion Integration with harijiPA",
+  "metaDescription": "Connect Stripe and Notion with harijiPA, the open source AI assistant. Build revenue dashboards and track payments inside Notion databases.",
+  "keywords": [
+    "stripe notion integration",
+    "connect stripe notion",
+    "stripe notion automation",
+    "harijiPA stripe notion",
+    "stripe revenue dashboard notion"
+  ],
+  "intro": "Business operators often want revenue data alongside their strategy documents, customer notes, and planning databases in Notion, but Stripe data is locked inside the Stripe dashboard. Building manual revenue reports in Notion means exporting CSVs and copy-pasting numbers that are outdated the moment they are entered.\n\nharijiPA connects Stripe to Notion so revenue data flows automatically into your Notion databases. New subscriptions create records in your customer database, payment events update revenue tracking tables, and MRR figures refresh daily. Your Notion workspace becomes a live business intelligence hub without any manual data entry.",
+  "useCases": [
+    {
+      "title": "Auto-create customer records from Stripe subscriptions",
+      "description": "When a new Stripe subscription is created, harijiPA adds a record to your Notion customer database with plan, MRR contribution, and start date. Your CRM stays current automatically."
+    },
+    {
+      "title": "Live MRR and revenue tracking in Notion",
+      "description": "harijiPA updates a Notion revenue dashboard daily with current MRR, new revenue, and churn figures pulled from Stripe. Leadership has live revenue metrics without touching the Stripe dashboard."
+    },
+    {
+      "title": "Payment event log in Notion",
+      "description": "Successful payments and failed charges are logged to a Notion database with date, customer, and amount. Finance teams have a searchable, filterable payment history inside Notion."
+    },
+    {
+      "title": "Subscription change tracking",
+      "description": "Upgrades, downgrades, and cancellations in Stripe trigger updates to the Notion customer record. The subscription history for every customer is always current in your Notion CRM."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Stripe and Notion to harijiPA",
+      "description": "Authorize harijiPA with your Stripe account and Notion workspace. harijiPA maps Stripe event types to your Notion database schemas."
+    },
+    {
+      "step": "Configure Notion database mappings",
+      "description": "Define which Notion databases receive customer records, payment logs, and revenue metrics. harijiPA uses your existing database properties to populate data correctly."
+    },
+    {
+      "step": "harijiPA automates Stripe-to-Notion data sync",
+      "description": "Stripe events create and update Notion records in real time. Revenue data, customer status, and payment history stay current without manual exports."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA backfill historical Stripe data into Notion?",
+      "answer": "Yes. During setup, harijiPA can import existing Stripe customers and past payment records into Notion so your database starts populated with historical data."
+    },
+    {
+      "question": "How frequently does harijiPA update the Notion revenue dashboard?",
+      "answer": "harijiPA updates the dashboard on a schedule you configure — hourly, daily, or on every Stripe event. Real-time updates are available for critical metrics like new subscriptions."
+    },
+    {
+      "question": "Is sensitive billing data stored in Notion?",
+      "answer": "harijiPA lets you choose which Stripe fields to sync to Notion. Payment method details and full card numbers are never synced — only business-relevant data like plan and amount."
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "name": "shared-python",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "root": "libs/shared/py",
+  "sourceRoot": "libs/shared/py",
+  "projectType": "library",
+  "tags": ["scope:python"],
+  "namedInputs": {
+    "production": ["default", "{workspaceRoot}/libs/pyproject.toml"]
+  },
+  "targets": {
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "uv run --frozen --no-build --isolated --only-group lint ruff check .",
+        "cwd": "{projectRoot}"
+      },
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/libs/pyproject.toml",
+        "python",
+        {
+          "externalDependencies": []
+        }
+      ]
+    },
+    "format": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "uv run --frozen --no-build --isolated --only-group lint ruff format .",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "type-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "uv run --project apps/api --frozen --group backend --group dev mypy libs/shared/py --ignore-missing-imports"
+      },
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/apps/api/pyproject.toml",
+        "python",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "mypy-shared",
+          "area": "python"
+        }
+      }
+    }
+  }
+}

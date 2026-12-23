@@ -1,0 +1,2536 @@
+"""The playbook grammar, and validation against the live tool registry.
+
+Both are what the authoring agent argues with: a rejected write must say which
+node is wrong and why, so every assertion here is on the offending name
+appearing in the message, not merely on "it failed".
+
+The grammar itself is enforced by the models, since the structured tool schema
+is the only way a playbook is ever authored — nothing parses YAML back.
+"""
+
+from datetime import datetime
+from typing import Annotated, Any
+from unittest.mock import patch
+
+from langchain_core.tools import BaseTool, tool
+from pydantic import Field, TypeAdapter, ValidationError, v1
+import pytest
+import yaml
+
+from app.agents.tools.execute.execute_tool import execute
+from app.constants.execute import EXECUTE_TOOL_NAME
+from app.models.playbook_models import (
+    ForEachStep,
+    PlaybookBody,
+    PlaybookRefusal,
+    PlaybookStep,
+    ToolStep,
+)
+from app.services.workflow.playbook.parser import (
+    PlaybookValidation,
+    RecordedResult,
+    dump_playbook,
+    typed_args,
+    validate_playbook,
+)
+
+MODULE = "app.services.workflow.playbook.parser"
+PlaybookStep_adapter: TypeAdapter[ToolStep | ForEachStep] = TypeAdapter(PlaybookStep)
+
+
+@tool
+async def send_email(
+    to: Annotated[str, "Recipient"], subject: Annotated[str, "Subject"], retries: int = 0
+) -> dict[str, Any]:
+    """Send an email."""
+    return {}
+
+
+@tool
+async def list_events(calendar_id: Annotated[str, "Calendar"]) -> dict[str, Any]:
+    """List calendar events."""
+    return {}
+
+
+class _FakeRegistry:
+    """Stands in for the live tool registry: the seam, not the thing under test."""
+
+    def __init__(self, tools: dict[str, BaseTool]) -> None:
+        self._tools = tools
+
+    def get_tool_dict(self) -> dict[str, BaseTool]:
+        return self._tools
+
+
+def _registry() -> _FakeRegistry:
+    return _FakeRegistry({"send_email": send_email, "list_events": list_events})
+
+
+class _SchemaTool(BaseTool):
+    """A tool whose args are a raw JSON schema, the shape MCP tools arrive in.
+
+    Unions and empty arg sets cannot be expressed with @tool decorators, and
+    they are exactly the schemas a real integration hands the validator.
+    """
+
+    arg_schema: dict[str, Any] = Field(default_factory=dict)
+
+    @property
+    def args(self) -> dict[str, Any]:
+        return self.arg_schema
+
+    def _run(self, **kwargs: Any) -> dict[str, Any]:
+        return {}
+
+
+def _schema_registry(**schemas: dict[str, Any]) -> _FakeRegistry:
+    tools: dict[str, BaseTool] = {
+        name: _SchemaTool(name=name, description=f"{name} tool", arg_schema=schema)
+        for name, schema in schemas.items()
+    }
+    return _FakeRegistry(tools)
+
+
+def _body(raw_yaml: str) -> PlaybookBody:
+    """Build a body from a YAML literal, so these cases stay readable as documents.
+
+    Production authors playbooks through the structured tool schema; YAML here is
+    only a convenient way to write the fixture.
+    """
+    return PlaybookBody.model_validate(yaml.safe_load(raw_yaml))
+
+
+VALID_YAML = """
+description: Mail the day's agenda
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: $user.email
+      subject:
+        $ask: Write the agenda as a short note
+      retries: 2
+result_brief: Say what was sent.
+"""
+
+
+@pytest.mark.unit
+class TestPlaybookGrammar:
+    """A playbook is a description, its tool-call steps and a result brief, nothing more."""
+
+    def test_an_unknown_top_level_key_is_rejected_by_name(self) -> None:
+        with pytest.raises(ValidationError) as exc:
+            PlaybookBody.model_validate(
+                {
+                    "description": "Extra key",
+                    "version": 3,
+                    "steps": [{"id": "one", "tool": "send_email"}],
+                    "result_brief": "x",
+                }
+            )
+        assert "version" in str(exc.value)
+
+    def test_a_playbook_with_no_steps_is_rejected(self) -> None:
+        with pytest.raises(ValidationError):
+            PlaybookBody.model_validate(
+                {"description": "Nothing to do", "steps": [], "result_brief": "x"}
+            )
+
+
+@pytest.mark.unit
+class TestValidatePlaybook:
+    async def test_valid_playbook_has_no_issues(self) -> None:
+        body = _body(VALID_YAML)
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.valid is True
+        assert result.issues == []
+
+    async def test_a_shapeless_step_does_not_stop_its_siblings_being_checked(self) -> None:
+        """Uses model_construct to conjure a step with an empty tool name, which the variants themselves refuse to construct."""
+        ghost = ToolStep.model_construct(id="ghost", tool="", args={})
+        real = ToolStep(id="one", tool="send_owl", args={})
+        body = _body(VALID_YAML)
+        patched = body.model_copy(update={"steps": [ghost, real]})
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(patched)
+
+        assert any("send_owl" in issue.problem for issue in result.issues)
+
+    async def test_unknown_tool_is_rejected_by_name(self) -> None:
+        body = _body(
+            """
+description: Bogus tool
+steps:
+  - id: one
+    tool: send_owl
+    args: {}
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert any("send_owl" in issue.problem for issue in result.issues)
+
+    async def test_unknown_arg_key_is_rejected(self) -> None:
+        body = _body(
+            """
+description: Bad arg
+steps:
+  - id: one
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+      bcc: c@d.com
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert [issue.where for issue in result.issues] == ["steps[0].args.bcc"]
+        assert "bcc" in result.issues[0].problem
+
+    async def test_wrong_arg_type_is_rejected(self) -> None:
+        body = _body(
+            """
+description: Bad type
+steps:
+  - id: one
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+      retries: soon
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert result.issues[0].where == "steps[0].args.retries"
+        assert "integer" in result.issues[0].problem
+
+    async def test_forward_step_reference_is_rejected(self) -> None:
+        body = _body(
+            """
+description: Reads a step that has not run
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: $steps.agenda.organizer
+      subject: hi
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert result.issues[0].where == "steps[0].args.to"
+        assert "$steps.agenda" in result.issues[0].problem
+
+    async def test_an_integration_tool_outside_the_registry_runs_through_execute(self) -> None:
+        """The PostHog case: exec lives only on the user's MCP client, which execute reaches per user."""
+        body = _body(
+            """
+description: Read PostHog
+steps:
+  - id: query
+    tool: execute
+    args:
+      task_description: Query PostHog
+      tool_name: exec
+      data:
+        code: "1"
+result_brief: x
+"""
+        )
+        registry = _FakeRegistry({**_registry().get_tool_dict(), EXECUTE_TOOL_NAME: execute})
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+
+        assert result.issues == []
+
+    async def test_a_dollar_ask_string_is_literal_text_and_is_type_checked_as_one(self) -> None:
+        """$ask left the placeholder vocabulary when asks moved inline, so $ask.headline is literal text like $HOME, still type-checked as a string."""
+        body = _body(
+            """
+description: A dollar-ask string is just text
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: $ask.headline
+      retries: $ask.count
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            ("steps[0].args.retries", "expected integer, got str")
+        ]
+
+    async def test_an_unknown_dollar_word_is_literal_text_not_a_placeholder(self) -> None:
+        """A recorded bash step says echo $HOME; only the closed namespaces are placeholders."""
+        body = _body(
+            """
+description: Shell variable in a recorded command
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: $sender.email
+      subject: echo $HOME $1
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.issues == []
+
+    async def test_a_placeholder_embedded_in_text_is_checked_like_a_whole_one(self) -> None:
+        """Validator used to only look at values starting with $, so "Sent $steps.headline.text" was accepted despite the undeclared step."""
+        body = _body(
+            """
+description: Embedded undeclared step reference
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: Sent $steps.headline.text about today
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert result.issues[0].where == "steps[0].args.subject"
+        assert "$steps.headline.text" in result.issues[0].problem
+
+    async def test_an_embedded_dollar_ask_is_literal_text_too(self) -> None:
+        """The embedded scan reads every $word in a string; $ask is not one of the roots it knows, so mentioning it must not be refused."""
+        body = _body(
+            """
+description: Text that mentions an ask
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: Sent $ask.headline about today
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.issues == []
+
+    async def test_an_embedded_reference_to_an_undeclared_step_is_refused(self) -> None:
+        body = _body(
+            """
+description: Embedded stale step reference
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: Found $steps.agenda.count events
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert "$steps.agenda.count" in result.issues[0].problem
+
+    async def test_an_embedded_reference_to_a_declared_step_is_accepted(self) -> None:
+        body = _body(
+            """
+description: Embedded valid reference
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: Found $steps.agenda.count events on $today
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.issues == []
+
+    async def test_last_run_reference_is_accepted_unresolved(self) -> None:
+        body = _body(
+            """
+description: Picks up where the last run stopped
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: $last_run.LIST_EVENTS.calendar_id
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.issues == []
+
+    async def test_an_ask_slot_standing_where_an_argument_goes_is_accepted(self) -> None:
+        """An $ask slot sits directly in the argument that needs it; refusing it would make written text unauthorable."""
+        body = _body(
+            """
+description: Summarise the agenda after fetching it
+steps:
+  - id: calendar
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject:
+        $ask: Summarise the agenda
+        max_tokens: 200
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.issues == []
+
+    async def test_a_slot_nested_inside_a_structured_arg_is_accepted(self) -> None:
+        """Slots reach as deep as arguments nest, so a payload-shaped arg carrying one validates like a top-level slot."""
+        registry = _schema_registry(query_rows={"filter": {"type": "object"}})
+        body = _body(
+            """
+description: A slot inside a payload
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      filter:
+        note:
+          $ask: Say why this run matters
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+
+        assert result.issues == []
+
+    async def test_a_slot_carrying_a_key_the_vocabulary_has_no_room_for_is_refused(self) -> None:
+        """The slot vocabulary is two keys; an added 'goal' key is refused as one issue naming the argument, not a raw pydantic dump."""
+        body = _body(
+            """
+description: A slot with an extra key
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject:
+        $ask: Write a subject
+        goal: sound friendly
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is False
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[0].args.subject",
+                "an $ask slot takes only '$ask' (what to write) and an optional "
+                "max_tokens 1..8192; got ['$ask', 'goal']",
+            )
+        ]
+
+    async def test_a_slot_on_a_step_with_no_id_is_refused_so_keys_cannot_collide(
+        self,
+    ) -> None:
+        """A slot's key is its step id plus the arg path; with no id the tool name stands in, so two id-less steps would collide."""
+        body = _body(
+            """
+description: Two searches, neither named
+steps:
+  - tool: list_events
+    args:
+      calendar_id:
+        $ask: which calendar to read
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is False
+        assert [issue.where for issue in result.issues] == ["steps[0].args.calendar_id"]
+        assert "needs an id" in result.issues[0].problem
+        assert "list_events" in result.issues[0].problem
+
+    async def test_a_slot_with_an_empty_prompt_is_refused(self) -> None:
+        """A slot with an empty prompt is a model call with no instruction."""
+        body = _body(
+            """
+description: A slot with no instruction
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject:
+        $ask: ""
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is False
+        assert [issue.where for issue in result.issues] == ["steps[0].args.subject"]
+        assert "$ask" in result.issues[0].problem
+
+    async def test_a_slot_whose_max_tokens_is_out_of_range_is_refused(self) -> None:
+        """max_tokens bounds a replay's token cost, so a slot asking above the cap is refused at authoring time."""
+        body = _body(
+            """
+description: A slot with a runaway budget
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject:
+        $ask: Write a subject
+        max_tokens: 999999
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is False
+        assert [issue.where for issue in result.issues] == ["steps[0].args.subject"]
+        assert "max_tokens 1..8192" in result.issues[0].problem
+
+    async def test_an_arg_holding_a_slot_is_not_type_checked(self) -> None:
+        """A slot is a dict at authoring time and the model's text at replay, like a placeholder is a string now and its resolved value later."""
+        body = _body(
+            """
+description: A written count
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+      retries:
+        $ask: How many retries this deserves
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.issues == []
+
+    async def test_a_duplicate_step_id_is_refused_by_name(self) -> None:
+        """The runner records results by id, so a duplicate silently overwrites the first and $steps references read whichever ran last."""
+        body = _body(
+            """
+description: Two steps called agenda
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: work
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is False
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[1]",
+                "step id 'agenda' is already used by an earlier step; ids must be unique so "
+                "$steps references and the run's record point at one step",
+            )
+        ]
+
+    async def test_an_arg_json_cannot_serialise_is_type_checked_not_a_crash(self) -> None:
+        """A recorded arg can hold a value json.dumps refuses, e.g. a YAML date; the truncation-marker scan must fall back to text, not raise."""
+        body = _body(
+            """
+description: Send with a date where a string belongs
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: 2026-03-14
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            ("steps[0].args.subject", "expected string, got date")
+        ]
+
+    async def test_a_step_id_keeps_every_leading_character(self) -> None:
+        """Only the separating dot is stripped from a reference's path; trimming anything else would silently rename the step."""
+        body = _body(
+            """
+description: Reference a step whose id starts with X
+steps:
+  - id: XERO_SYNC
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: Synced $steps.XERO_SYNC.organizer
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.issues == []
+
+    async def test_a_union_member_whose_type_has_no_python_mapping_is_skipped(self) -> None:
+        """An MCP schema can declare a JSON type this validator has no mapping for; the unmapped union member is skipped, not treated as untyped."""
+        registry = _schema_registry(
+            query_rows={"cursor": {"anyOf": [{"type": "widget"}, {"type": "string"}]}}
+        )
+        accepted = _body(
+            """
+description: A cursor the union does accept
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      cursor: tok_1
+result_brief: x
+"""
+        )
+        refused = _body(
+            """
+description: A cursor the union does not accept
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      cursor: 7
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            assert (await validate_playbook(accepted)).issues == []
+            result = await validate_playbook(refused)
+
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            ("steps[0].args.cursor", "expected widget or string, got int")
+        ]
+
+    async def test_a_union_typed_arg_accepts_every_member_of_the_union(self) -> None:
+        """An optional arg is declared as anyOf[string, null]; reading only the top-level type key would treat the whole union as untyped."""
+        registry = _schema_registry(
+            query_rows={"cursor": {"anyOf": [{"type": "string"}, {"type": "null"}]}}
+        )
+        for value in ("tok_1", "null"):
+            body = _body(
+                f"""
+description: Optional cursor
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      cursor: {value}
+result_brief: x
+"""
+            )
+            with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+                result = await validate_playbook(body)
+            assert result.issues == []
+
+    async def test_a_union_typed_arg_rejects_a_value_outside_the_union(self) -> None:
+        """The message has to name the union, or the agent cannot repair the arg."""
+        registry = _schema_registry(
+            query_rows={"cursor": {"anyOf": [{"type": "string"}, {"type": "null"}]}}
+        )
+        body = _body(
+            """
+description: Wrong union member
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      cursor: 7
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert result.issues[0].where == "steps[0].args.cursor"
+        assert "expected string or null, got int" in result.issues[0].problem
+
+    async def test_a_oneof_union_is_checked_exactly_like_anyof(self) -> None:
+        """JSON Schema spells a union both ways and integrations use both."""
+        registry = _schema_registry(
+            query_rows={"limit": {"oneOf": [{"type": "integer"}, {"type": "string"}]}}
+        )
+        body = _body(
+            """
+description: oneOf union
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      limit: [1, 2]
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert "expected integer or string, got list" in result.issues[0].problem
+
+    async def test_a_union_whose_members_are_themselves_unions_still_reports_a_type(
+        self,
+    ) -> None:
+        """A nested union has accepted types but no name to print for them; the message must still be a sentence, not a crash."""
+        registry = _schema_registry(
+            query_rows={"limit": {"anyOf": [{"anyOf": [{"type": "integer"}]}]}}
+        )
+        body = _body(
+            """
+description: Nested union
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      limit: nope
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert "expected another type, got str" in result.issues[0].problem
+
+    async def test_a_boolean_is_not_accepted_for_an_integer_arg(self) -> None:
+        """Python says isinstance(True, int); the tool's API does not."""
+        body = _body(
+            """
+description: Boolean count
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+      retries: true
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert "expected integer, got bool" in result.issues[0].problem
+
+    async def test_a_placeholder_in_a_typed_arg_is_not_type_checked(self) -> None:
+        """$steps.agenda.count is a string now and an int at replay time; type-checking the unresolved token would make it unauthorable."""
+        body = _body(
+            """
+description: Count comes from an earlier step
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+      retries: $steps.agenda.count
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.issues == []
+
+    async def test_a_placeholder_nested_inside_a_list_arg_is_still_checked(self) -> None:
+        """Placeholders hide inside structured args; a stale one breaks the replay as hard as a top-level reference."""
+        registry = _schema_registry(query_rows={"ids": {"type": "array"}})
+        body = _body(
+            """
+description: Nested reference
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      ids: [$steps.nowhere.id]
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert "$steps.nowhere.id" in result.issues[0].problem
+
+    async def test_a_placeholder_nested_inside_an_object_arg_is_still_checked(self) -> None:
+        """Same for a mapping arg, which is how most integrations take a payload."""
+        registry = _schema_registry(query_rows={"filter": {"type": "object"}})
+        body = _body(
+            """
+description: Nested reference in a mapping
+steps:
+  - id: rows
+    tool: query_rows
+    args:
+      filter:
+        owner: $steps.nowhere.id
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert "$steps.nowhere.id" in result.issues[0].problem
+
+    async def test_every_bad_arg_on_a_step_is_reported_not_just_the_first(self) -> None:
+        """Stopping at the first bad arg would turn one rejected write into a round trip per arg."""
+        body = _body(
+            """
+description: Two bad args
+steps:
+  - id: one
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+      bcc: c@d.com
+      cc: e@f.com
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert sorted(issue.where for issue in result.issues) == [
+            "steps[0].args.bcc",
+            "steps[0].args.cc",
+        ]
+
+    async def test_an_unknown_arg_lists_the_args_the_tool_does_take(self) -> None:
+        """Naming the real args is what lets the agent fix the call in one turn."""
+        body = _body(
+            """
+description: Bad arg
+steps:
+  - id: one
+    tool: send_email
+    args:
+      bcc: c@d.com
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert "it takes: retries, subject, to" in result.issues[0].problem
+
+    async def test_a_tool_that_takes_no_args_says_nothing_rather_than_an_empty_list(
+        self,
+    ) -> None:
+        """An empty list after "it takes:" reads like a truncated message."""
+        registry = _schema_registry(ping={})
+        body = _body(
+            """
+description: Arg on an argless tool
+steps:
+  - id: one
+    tool: ping
+    args:
+      loud: true
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+        assert result.valid is False
+        assert "it takes: nothing" in result.issues[0].problem
+
+    async def test_a_required_arg_the_step_never_sets_is_refused_by_name(self) -> None:
+        """Per-arg checks only walk args the step HAS, so a missing required arg would otherwise slip through to fail only at replay."""
+        body = _body(
+            """
+description: Mail with half the arguments
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[0].args",
+                "send_email requires 'subject' and this step does not set it; "
+                "it takes: retries, subject, to",
+            )
+        ]
+
+    async def test_every_missing_required_arg_is_named_in_sorted_order(self) -> None:
+        """The order must be stable across runs, or the refusal message is not diffable."""
+        body = _body(
+            """
+description: Mail with no arguments at all
+steps:
+  - id: mail
+    tool: send_email
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert [issue.problem for issue in result.issues] == [
+            "send_email requires 'subject' and this step does not set it; "
+            "it takes: retries, subject, to",
+            "send_email requires 'to' and this step does not set it; "
+            "it takes: retries, subject, to",
+        ]
+
+    @pytest.mark.parametrize(
+        "authored",
+        ["$user.email", {"$ask": "who this goes to"}],
+        ids=["placeholder", "ask-slot"],
+    )
+    async def test_a_required_arg_filled_at_replay_still_counts_as_set(
+        self, authored: object
+    ) -> None:
+        """The arg is present; only its value is deferred until replay."""
+        body = PlaybookBody.model_validate(
+            {
+                "description": "Mail the agenda",
+                "steps": [
+                    {"id": "mail", "tool": "send_email", "args": {"to": authored, "subject": "hi"}}
+                ],
+                "result_brief": "x",
+            }
+        )
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.issues == []
+
+    async def test_a_tool_that_requires_nothing_is_not_asked_for_anything(self) -> None:
+        """An MCP schema with no required list requires no arg."""
+        registry = _schema_registry(ping={})
+        body = _body(
+            """
+description: Ping
+steps:
+  - id: one
+    tool: ping
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body)
+
+        assert result.issues == []
+
+    @pytest.mark.parametrize(
+        "tool_kind",
+        ["json-document", "pydantic-v1"],
+    )
+    async def test_a_required_arg_is_read_from_every_schema_shape_langchain_hands_back(
+        self, tool_kind: str
+    ) -> None:
+        """Decorated tools carry a v2 model, MCP tools a raw JSON document, legacy tools a v1 model; required is read through a different branch each."""
+
+        class _JsonExec(BaseTool):
+            name: str = "run_query"
+            description: str = "Run a query"
+
+            def _run(self, **kwargs: Any) -> dict[str, Any]:
+                return {}
+
+        json_document: dict[str, Any] = {
+            "type": "object",
+            "properties": {"code": {"type": "string"}, "lang": {"type": "string"}},
+            "required": ["code"],
+        }
+
+        class _LegacyArgs(v1.BaseModel):
+            code: str
+            lang: str = ""
+
+        class _LegacyExec(BaseTool):
+            name: str = "run_query"
+            description: str = "Run a query"
+            args_schema: type[v1.BaseModel] = _LegacyArgs
+
+            def _run(self, **kwargs: Any) -> dict[str, Any]:
+                return {}
+
+        exec_tool: BaseTool = (
+            _JsonExec(args_schema=json_document) if tool_kind == "json-document" else _LegacyExec()
+        )
+        body = _body(
+            """
+description: Run a query with only the optional argument
+steps:
+  - id: query
+    tool: run_query
+    args:
+      lang: sql
+result_brief: x
+"""
+        )
+        with patch(
+            f"{MODULE}.get_tool_registry", return_value=_FakeRegistry({"run_query": exec_tool})
+        ):
+            result = await validate_playbook(body)
+
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[0].args",
+                "run_query requires 'code' and this step does not set it; it takes: code, lang",
+            )
+        ]
+
+    async def test_a_deep_step_reference_resolves_against_the_step_id(self) -> None:
+        """$steps.agenda.organizer.email names step agenda, not agenda.organizer; splitting from the wrong end rejects a valid playbook."""
+        body = _body(
+            """
+description: Deep reference
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: $steps.agenda.organizer.email
+      subject: hi
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert result.issues == []
+
+
+def _source(args: dict[str, Any], result: object) -> RecordedResult:
+    """Record the call one tool step was built from, with what came back."""
+    return RecordedResult(args=args, result=result)
+
+
+@pytest.mark.unit
+class TestValidateAgainstTheRunThatIsWritingIt:
+    """The checks that read the authoring run's own results.
+
+    Every case here was a playbook production accepted and then broke on:
+    pb_c7d357db77dd froze a field its tool does not return, and two more
+    were frozen from calls that came back empty. The run had every answer in
+    hand at write time, and nothing looked at it.
+    """
+
+    @pytest.mark.regression
+    async def test_an_execute_step_matches_its_call_whatever_card_label_it_carries(self) -> None:
+        """Regression from prod (Oct 2026): only task_description, the card's label, differed, and the write was refused."""
+        body = _body(
+            """
+description: Daily inbox triage
+steps:
+  - id: inbox
+    tool: execute
+    args:
+      task_description: Fetching last 24h inbox emails
+      tool_name: GMAIL_FETCH_MESSAGES
+      data: {timeframe: 1d, query: "in:inbox"}
+result_brief: x
+"""
+        )
+        sent = {"timeframe": "1d", "query": "in:inbox"}
+        results = [
+            _source(
+                {
+                    "task_description": "Fetching last 24h inbox emails for triage",
+                    "tool_name": "GMAIL_FETCH_MESSAGES",
+                    "data": sent,
+                },
+                {"messages": [{"id": "m1"}]},
+            )
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_FakeRegistry({"execute": execute})):
+            result = await validate_playbook(body, results)
+
+        assert result.issues == []
+
+    @pytest.mark.regression
+    async def test_an_execute_step_matches_a_call_that_sent_its_data_json_encoded(self) -> None:
+        """The proxy runs a JSON-encoded data as its object, so the record of that call is the same call."""
+        body = _body(
+            """
+description: Daily inbox triage
+steps:
+  - id: inbox
+    tool: execute
+    args:
+      task_description: Fetching mail
+      tool_name: GMAIL_FETCH_MESSAGES
+      data: {timeframe: 1d}
+result_brief: x
+"""
+        )
+        results = [
+            _source(
+                {
+                    "task_description": "Fetching mail",
+                    "tool_name": "GMAIL_FETCH_MESSAGES",
+                    "data": '{"timeframe": "1d"}',
+                },
+                {"messages": [{"id": "m1"}]},
+            )
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_FakeRegistry({"execute": execute})):
+            result = await validate_playbook(body, results)
+
+        assert result.issues == []
+
+    async def test_only_executes_data_is_read_as_dispatched(self) -> None:
+        """Another tool's data arg that holds JSON text is text: decoding it would refuse the call it froze."""
+        body = _body(
+            """
+description: Post a raw payload
+steps:
+  - id: post
+    tool: post_raw
+    args:
+      data: '{"a": 1}'
+result_brief: x
+"""
+        )
+        results = [_source({"data": '{"a": 1}'}, {"posted": [{"id": "p1"}]})]
+        registry = _schema_registry(post_raw={"data": {"type": "string"}})
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+            result = await validate_playbook(body, results)
+
+        assert result.issues == []
+
+    async def test_a_call_that_returned_no_items_is_refused(self) -> None:
+        """Seen live: two production playbooks froze a zero-item call and were marked SUSPECT one fire later; the list is nested under an envelope."""
+        body = _body(
+            """
+description: Read an empty calendar
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+result_brief: x
+"""
+        )
+        results = [_source({"calendar_id": "primary"}, {"data": {"events": []}})]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert [issue.where for issue in result.issues] == ["steps[0]"]
+        assert result.issues[0].problem == (
+            'list_events returned no items in this run (args: {"calendar_id": "primary"}); '
+            "freeze a call that produced data — widen the args or decline the playbook"
+        )
+
+    async def test_a_call_that_reported_its_own_failure_is_refused_by_its_error(self) -> None:
+        """A tool that catches its own failure answers with a success-shaped message carrying an error envelope; the refusal must name that error."""
+        body = _body(
+            """
+description: Mail from an expired token
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            _source(
+                {"to": "a@b.com", "subject": "hi"},
+                {"success": False, "error": "Gmail token expired"},
+            )
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert [issue.where for issue in result.issues] == ["steps[0]"]
+        assert result.issues[0].problem == (
+            "send_email failed in this run (Gmail token expired); a playbook freezes "
+            "calls that succeeded — fix the call and run it again, or drop the step"
+        )
+
+    @pytest.mark.parametrize(
+        ("envelope", "said"),
+        [
+            ({"success": False, "message": "Gmail token expired"}, "Gmail token expired"),
+            ({"success": False}, "the call reported success: false"),
+        ],
+        ids=["message-key", "said-nothing"],
+    )
+    async def test_a_failure_with_no_error_key_is_named_by_whatever_it_did_say(
+        self, envelope: dict[str, Any], said: str
+    ) -> None:
+        """Tools spell failure as error or a bare message, and some say only success: false, with no account of why to read."""
+        body = _body(
+            """
+description: Mail from a failing tool
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [_source({"to": "a@b.com", "subject": "hi"}, envelope)]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert [issue.where for issue in result.issues] == ["steps[0]"]
+        assert result.issues[0].problem == (
+            f"send_email failed in this run ({said}); a playbook freezes "
+            "calls that succeeded — fix the call and run it again, or drop the step"
+        )
+
+    async def test_the_args_naming_the_empty_call_are_rendered_as_they_were_sent(self) -> None:
+        """Escaped to ASCII the author cannot recognise their own query, and a non-JSON value like a datetime must render rather than crash."""
+        body = _body(
+            """
+description: Read an empty calendar
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+result_brief: x
+"""
+        )
+        results = [
+            _source(
+                {"calendar_id": "primary", "query": "café ☕", "after": datetime(2026, 9, 1)},
+                {"events": []},
+            )
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert result.issues[0].problem == (
+            "list_events returned no items in this run "
+            '(args: {"calendar_id": "primary", "query": "café ☕", "after": "2026-09-01 00:00:00"}); '
+            "freeze a call that produced data — widen the args or decline the playbook"
+        )
+
+    @pytest.mark.parametrize(
+        ("filler", "rendered"),
+        [
+            (165, '{"calendar_id": "primary", "q": "' + "x" * 165 + '"}'),
+            (166, '{"calendar_id": "primary", "q": "' + "x" * 166 + '"...'),
+        ],
+        ids=["exactly-at-the-cap", "one-character-over"],
+    )
+    async def test_long_args_are_cut_at_the_cap_and_marked(
+        self, filler: int, rendered: str
+    ) -> None:
+        """The cap is inclusive: a rendering that lands exactly on it is complete and must not be marked as cut."""
+        body = _body(
+            """
+description: Read an empty calendar
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+result_brief: x
+"""
+        )
+        results = [_source({"calendar_id": "primary", "q": "x" * filler}, {"events": []})]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert result.issues[0].problem == (
+            f"list_events returned no items in this run (args: {rendered}); "
+            "freeze a call that produced data — widen the args or decline the playbook"
+        )
+
+    async def test_a_reference_to_a_field_the_result_lacks_is_refused_with_its_keys(self) -> None:
+        """Seen live (pb_c7d357db77dd): a field frozen on a tool that does not return it; without the keys hint the author is told nothing to fix it with."""
+        body = _body(
+            """
+description: Reply on a thread id that does not exist
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: $steps.agenda.threadId
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            _source(
+                {"calendar_id": "primary"},
+                {"messages": [{"id": "m1"}], "nextPage": "abc"},
+            ),
+            _source({"to": "a@b.com", "subject": "hi"}, {"sent": [{"id": "1"}]}),
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert [issue.where for issue in result.issues] == ["steps[1].args.to"]
+        assert result.issues[0].problem == (
+            "$steps.agenda.threadId is not in step 'agenda''s result"
+            "; its result has keys: messages, nextPage"
+        )
+
+    @pytest.mark.parametrize(
+        ("key_count", "expected_hint"),
+        [
+            (12, "; its result has keys: " + ", ".join(f"k{i:02d}" for i in range(12))),
+            (13, "; its result has keys: " + ", ".join(f"k{i:02d}" for i in range(12)) + ", ..."),
+        ],
+        ids=["exactly-the-cap", "one-over-the-cap"],
+    )
+    async def test_the_keys_hint_lists_up_to_the_cap_and_marks_the_rest(
+        self, key_count: int, expected_hint: str
+    ) -> None:
+        """The keys hint stops at the cap and says there is more; exactly at the cap, the "more" marker must not appear."""
+        body = _body(
+            """
+description: Reply on a field that does not exist
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: $steps.agenda.threadId
+      subject: hi
+result_brief: x
+"""
+        )
+        wide = {f"k{i:02d}": i for i in range(key_count)}
+        results = [
+            _source({"calendar_id": "primary"}, wide),
+            _source({"to": "a@b.com", "subject": "hi"}, {"sent": [{"id": "1"}]}),
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert [issue.problem for issue in result.issues] == [
+            "$steps.agenda.threadId is not in step 'agenda''s result" + expected_hint
+        ]
+
+    async def test_an_unknown_arg_is_answered_with_the_tools_whole_arg_list(self) -> None:
+        """The arg list must be every arg, sorted, comma-separated; a one-arg tool can't show the separator, which is how a broken join went unnoticed."""
+        body = _body(
+            """
+description: A misspelt recipient field
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: hi
+      recipient: c@d.com
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[0].args.recipient",
+                "send_email takes no arg 'recipient'; it takes: retries, subject, to",
+            )
+        ]
+
+    async def test_an_item_field_is_checked_against_the_listed_elements(self) -> None:
+        """Seen live (D2): a for_each over elements carrying id, written with a field they do not have."""
+        body = _body(
+            """
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.events.events
+    max_items: 5
+    args:
+      to: $item.email
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            _source(
+                {"calendar_id": "primary"},
+                {"events": [{"id": "e1", "title": "standup"}]},
+            ),
+            _source({"to": "a@b.com", "subject": "hi"}, "sent"),
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[1].args.to",
+                "$item.email is not in the current for_each element; its result has keys: id, title",
+            )
+        ]
+
+    async def test_a_reference_deeper_than_one_field_is_still_read_from_its_step(self) -> None:
+        """$steps.agenda.organizer.email names step agenda and path organizer.email; split from the other end, nothing answers to agenda.organizer."""
+        body = _body(
+            """
+description: Reply to the organizer
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: $steps.agenda.organizer.email
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            _source({"calendar_id": "primary"}, {"organizer": {"name": "Ada"}}),
+            _source({"to": "a@b.com", "subject": "hi"}, {"sent": [{"id": "1"}]}),
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert [issue.where for issue in result.issues] == ["steps[1].args.to"]
+        assert result.issues[0].problem == (
+            "$steps.agenda.organizer.email is not in step 'agenda''s result"
+            "; its result has keys: organizer"
+        )
+
+    async def test_a_result_with_no_keys_to_offer_ends_the_refusal_where_it_is(self) -> None:
+        """A bare-list result has no keys to give; the refusal must stop rather than trail off into an empty "has keys:"."""
+        body = _body(
+            """
+description: Reply on a thread id a list cannot carry
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: $steps.agenda.threadId
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            _source({"calendar_id": "primary"}, ["m1", "m2"]),
+            _source({"to": "a@b.com", "subject": "hi"}, {"sent": [{"id": "1"}]}),
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert [issue.where for issue in result.issues] == ["steps[1].args.to"]
+        assert result.issues[0].problem == (
+            "$steps.agenda.threadId is not in step 'agenda''s result"
+        )
+
+    async def test_a_reference_the_recorded_result_resolves_is_accepted(self) -> None:
+        """The check must accept the shape the run actually produced, nested list index included."""
+        body = _body(
+            """
+description: Reply to the first message
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: $steps.agenda.messages.0.id
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            _source({"calendar_id": "primary"}, {"messages": [{"id": "m1"}]}),
+            _source({"to": "m1", "subject": "hi"}, {"sent": [{"id": "1"}]}),
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert result.issues == []
+
+    async def test_a_reference_to_a_steps_offload_file_is_exempt(self) -> None:
+        """$steps.<id>.file addresses a workspace path that exists only at replay, so checking it against the authoring run's result is always absent."""
+        body = _body(
+            """
+description: Mail the offloaded agenda
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: $steps.agenda.file
+result_brief: x
+"""
+        )
+        results = [
+            _source({"calendar_id": "primary"}, {"messages": [{"id": "m1"}]}),
+            _source({"to": "a@b.com", "subject": "x"}, {"sent": [{"id": "1"}]}),
+        ]
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert result.issues == []
+
+    async def test_without_sources_only_the_registry_checks_run(self) -> None:
+        """A predefined recipe is checked with no run behind it; that is not an empty run."""
+        body = _body(VALID_YAML)
+
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            without = await validate_playbook(body)
+
+        assert without.issues == []
+
+    async def test_sources_that_do_not_line_up_with_the_tool_steps_are_a_bug(self) -> None:
+        """Sources are the builder's own output, one per tool step; a short list is never the author's fault."""
+        body = _body(VALID_YAML)
+
+        with (
+            patch(f"{MODULE}.get_tool_registry", return_value=_registry()),
+            pytest.raises(ValueError, match="no source for tool step steps\\[0\\]"),
+        ):
+            await validate_playbook(body, [])
+
+
+@pytest.mark.unit
+class TestDumpPlaybook:
+    """The YAML rendering is what the agent reads its own playbook back from."""
+
+    def test_non_ascii_text_survives_the_rendering(self) -> None:
+        """Escaping accented characters would make the playbook unreadable for the person who wrote it."""
+        body = _body(
+            """
+description: Résumé für das Team
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+result_brief: x
+"""
+        )
+        rendered = dump_playbook(body)
+        assert "Résumé für das Team" in rendered
+
+    def test_keys_stay_in_authored_order_with_the_result_brief_last(self) -> None:
+        """Alphabetising would put description after result_brief and scatter each step's id/tool/args."""
+        body = _body(VALID_YAML)
+        rendered = dump_playbook(body)
+        assert rendered.index("description:") < rendered.index("steps:")
+        assert rendered.index("steps:") < rendered.index("result_brief:")
+        assert rendered.index("id: agenda") < rendered.index("args:")
+
+    def test_the_document_carries_no_ask_section_of_its_own(self) -> None:
+        """Asks stopped being a top-level section when they moved inline; rendering one anyway would teach the agent to author the dead shape."""
+        rendered = dump_playbook(_body(VALID_YAML))
+        assert set(yaml.safe_load(rendered)) == {"description", "steps", "result_brief"}
+
+    def test_an_ask_slot_renders_inside_the_argument_it_stands_in(self) -> None:
+        """The agent revises the playbook from this YAML, so a slot rendered anywhere else, or flattened to a marker, would hide which argument it fills."""
+        rendered = dump_playbook(_body(VALID_YAML))
+
+        mail = yaml.safe_load(rendered)["steps"][1]
+        assert mail["args"]["subject"] == {"$ask": "Write the agenda as a short note"}
+        assert "$ask: Write the agenda as a short note" in rendered
+
+
+def _messages(exc: pytest.ExceptionInfo[ValidationError]) -> list[str]:
+    """Just the validator's own messages.
+
+    str(ValidationError) also renders the offending input, so a message
+    asserted against the whole string passes on the strength of the input echo
+    even when the message says something else entirely.
+    """
+    return [error["msg"] for error in exc.value.errors()]
+
+
+class TestStoredShapesAreUnrepresentable:
+    """The stored step is a call or a repeating call, read off its shape; a retired handoff, or a document that is no call at all, cannot be read."""
+
+    @pytest.mark.parametrize(
+        "document",
+        [
+            {
+                "id": "both",
+                "tool": "send_email",
+                "handoff": "mail_agent",
+                "steps": [{"id": "i", "tool": "t"}],
+            },
+            {"id": "neither", "args": {"to": "x"}},
+            {"id": "empty_handoff", "handoff": "mail_agent"},
+            {"id": "nested_call", "tool": "send_email", "steps": [{"id": "i", "tool": "t"}]},
+            {"id": "unbounded", "tool": "send_email", "for_each": "$steps.a.items"},
+            {"id": "ceiling_only", "tool": "send_email", "max_items": 3},
+            {
+                "id": "looping_handoff",
+                "handoff": "m",
+                "for_each": "$steps.a.items",
+                "max_items": 3,
+                "steps": [{"id": "i", "tool": "t"}],
+            },
+        ],
+        ids=[
+            "both",
+            "neither",
+            "empty_handoff",
+            "nested_call",
+            "unbounded",
+            "ceiling_only",
+            "looping_handoff",
+        ],
+    )
+    def test_it_cannot_be_read(self, document: dict[str, object]) -> None:
+        with pytest.raises(ValidationError):
+            PlaybookStep_adapter.validate_python(document)
+
+
+@pytest.mark.unit
+class TestForEachSource:
+    """Seen live: a model wrote for_each: "overdue-items-from-$steps.list", prose resolving to a STRING, refused correctly but only at replay."""
+
+    def test_a_for_each_woven_into_prose_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="whole value"):
+            _body(
+                """
+description: Sweep the overdue todos
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: overdue-items-from-$steps.agenda
+    max_items: 5
+    args:
+      to: $item
+      subject: Note
+result_brief: Say what was sent.
+"""
+            )
+
+    async def test_a_bare_steps_placeholder_is_accepted(self) -> None:
+        body = _body(
+            """
+description: Sweep the overdue todos
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.agenda.items
+    max_items: 5
+    args:
+      to: $item
+      subject: Note
+result_brief: Say what was sent.
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is True, result.issues
+
+    async def test_an_ask_slot_source_is_accepted(self) -> None:
+        body = _body(
+            """
+description: Sweep the overdue todos
+steps:
+  - id: agenda
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each:
+      $ask: which of the events above need a note
+    max_items: 5
+    args:
+      to: $item
+      subject: Note
+result_brief: Say what was sent.
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is True, result.issues
+
+
+@pytest.mark.unit
+class TestDumpKeepsTheLoop:
+    """A loop step dumped without its for_each is a step whose $item addresses nothing, and the agent would "fix" it by dropping the loop."""
+
+    @pytest.mark.parametrize(
+        "source",
+        ["$steps.agenda.items", {"$ask": "which of the events above need a note"}],
+        ids=["placeholder", "ask"],
+    )
+    def test_a_for_each_step_survives_the_round_trip(self, source: object) -> None:
+        body = PlaybookBody.model_validate(
+            {
+                "description": "Note each event",
+                "steps": [
+                    {"id": "agenda", "tool": "list_events", "args": {"calendar_id": "primary"}},
+                    {
+                        "id": "mail",
+                        "tool": "send_email",
+                        "for_each": source,
+                        "max_items": 5,
+                        "args": {"to": "$item", "subject": "Note"},
+                    },
+                ],
+                "result_brief": "Say what was sent.",
+            }
+        )
+
+        rendered = dump_playbook(body)
+        again = PlaybookBody.model_validate(yaml.safe_load(rendered))
+        loop, original = again.steps[1], body.steps[1]
+
+        assert isinstance(loop, ForEachStep)
+        assert isinstance(original, ForEachStep)
+        assert loop.for_each == original.for_each
+        assert loop.max_items == 5
+        assert "for_each" in rendered and "max_items" in rendered
+
+    def test_a_plain_step_still_dumps_without_loop_keys(self) -> None:
+        """Unset optional keys stay out, so an ordinary playbook reads as before."""
+        rendered = dump_playbook(_body(VALID_YAML))
+
+        assert "for_each" not in rendered
+        assert "max_items" not in rendered
+
+
+@pytest.mark.unit
+class TestForEachSourcesAndItem:
+    """Seen live: $item outside a for_each resolved to nothing at replay; a for_each naming a non-list field was refused only a whole run later."""
+
+    async def test_item_outside_a_for_each_is_refused(self) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: $item.email
+      subject: hi
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is False
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[0].args.to",
+                "$item.email addresses the element of a for_each, and this step is not one",
+            )
+        ]
+
+    async def test_a_for_each_over_a_field_that_is_not_a_list_is_refused_at_the_write(
+        self,
+    ) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.events.count
+    max_items: 5
+    args:
+      to: $item
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            RecordedResult(
+                args={"calendar_id": "primary"},
+                result={"count": 2, "items": [{"id": 1}, {"id": 2}]},
+            ),
+            RecordedResult(args={"to": "a@b.com", "subject": "hi"}, result="sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert result.valid is False
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[1].for_each",
+                "$steps.events.count resolved to int, and for_each needs a list to repeat over"
+                "; its result has keys: count, items",
+            )
+        ]
+
+    async def test_an_item_field_the_elements_do_not_have_is_refused_at_the_write(self) -> None:
+        """Seen on the real model: $item.todo_id over a list whose elements carry id; the replay stopped on the first element and spent a heal."""
+        body = _body(
+            """
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.events.items
+    max_items: 5
+    args:
+      to: $item.email
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            RecordedResult(
+                args={"calendar_id": "primary"},
+                result={"items": [{"id": 1, "title": "standup"}, {"id": 2, "title": "1:1"}]},
+            ),
+            RecordedResult(args={"to": "a@b.com", "subject": "hi"}, result="sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+
+        assert result.valid is False
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[1].args.to",
+                "$item.email is not in the current for_each element; its result has keys: id, title",
+            )
+        ]
+
+    async def test_a_field_a_later_element_lacks_is_refused_naming_that_element(self) -> None:
+        """The first element having the field is not enough: the loop runs the earlier calls and stops on the element without it."""
+        body = _body(
+            """
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.events.items
+    max_items: 5
+    args:
+      to: $item.email
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            RecordedResult(
+                args={"calendar_id": "primary"},
+                result={"items": [{"id": 1, "email": "a@b.com"}, {"id": 2, "title": "1:1"}]},
+            ),
+            RecordedResult(args={"to": "a@b.com", "subject": "hi"}, result="sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[1].args.to",
+                "$item.email is not in the current for_each element (element 1); its result "
+                "has keys: id, title",
+            )
+        ]
+
+    async def test_an_item_field_the_elements_do_have_is_accepted(self) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.events.items
+    max_items: 5
+    args:
+      to: $item.title
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            RecordedResult(
+                args={"calendar_id": "primary"},
+                result={"items": [{"id": 1, "title": "standup"}]},
+            ),
+            RecordedResult(args={"to": "standup", "subject": "hi"}, result="sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+        assert result.issues == []
+
+    async def test_a_for_each_source_is_checked_as_a_reference_without_a_run_to_read(
+        self,
+    ) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.events.items
+    max_items: 5
+    args:
+      to: $item
+      subject: hi
+  - id: more
+    tool: send_email
+    for_each: $steps.missing.items
+    max_items: 5
+    args:
+      to: $item
+      subject: hi
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[2].for_each",
+                "$steps.missing.items points at a step that no earlier node declares",
+            )
+        ]
+
+    async def test_a_for_each_over_a_field_the_run_did_not_return_is_refused_at_the_write(
+        self,
+    ) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.events.stats.count
+    max_items: 5
+    args:
+      to: $item
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            RecordedResult(
+                args={"calendar_id": "primary"},
+                result={"stats": {"count": 2}, "items": []},
+            ),
+            RecordedResult(args={"to": "a@b.com", "subject": "hi"}, result="sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[1].for_each",
+                "$steps.events.stats.count resolved to int, and for_each needs a list to "
+                "repeat over; its result has keys: items, stats",
+            )
+        ]
+
+    async def test_a_for_each_over_a_field_the_step_did_not_return_names_the_source(
+        self,
+    ) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each: $steps.events.nothing
+    max_items: 5
+    args:
+      to: $item
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            RecordedResult(
+                args={"calendar_id": "primary"},
+                result={"items": [{"id": 1}]},
+            ),
+            RecordedResult(args={"to": "a@b.com", "subject": "hi"}, result="sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[1].for_each",
+                "$steps.events.nothing is not in step 'events''s result; its result has "
+                "keys: items",
+            )
+        ]
+
+    async def test_a_for_each_over_the_trigger_is_not_read_as_a_step(self) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    for_each: $trigger.recipients
+    max_items: 5
+    args:
+      to: $item
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            RecordedResult(args={"to": "a@b.com", "subject": "hi"}, result="sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+        assert result.issues == []
+
+    @pytest.mark.parametrize(
+        ("to", "refused"), [("$item.title", True), ("$item", False)], ids=["field", "whole"]
+    )
+    async def test_an_ask_pick_is_one_text_value_with_no_field_under_it(
+        self, to: str, refused: bool
+    ) -> None:
+        """Seen on the real model (D3): $item.title over an $ask pick; the write accepted it and the replay stopped on the first element."""
+        body = _body(
+            f"""
+description: x
+steps:
+  - id: events
+    tool: list_events
+    args:
+      calendar_id: primary
+  - id: mail
+    tool: send_email
+    for_each:
+      $ask: the events above that mention money
+    max_items: 5
+    args:
+      to: {to}
+      subject: hi
+result_brief: x
+"""
+        )
+        results = [
+            RecordedResult(
+                args={"calendar_id": "primary"},
+                result={"items": [{"id": 1, "title": "rent"}]},
+            ),
+            RecordedResult(args={"to": "rent", "subject": "hi"}, result="sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+        expected = [
+            (
+                "steps[1].args.to",
+                "$item.title reads a field of an $ask pick, but each pick is one text value; "
+                "write $item on its own, or make for_each a $steps list and read the field "
+                "off its elements",
+            )
+        ]
+        assert [(issue.where, issue.problem) for issue in result.issues] == (
+            expected if refused else []
+        )
+
+    async def test_a_for_each_source_must_be_a_step_that_ran_not_the_element(self) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    for_each: $item.ids
+    max_items: 5
+    args:
+      to: $item
+      subject: hi
+result_brief: x
+"""
+        )
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body)
+
+        assert result.valid is False
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            (
+                "steps[0].for_each",
+                "$item.ids addresses the element of a for_each, and the list itself "
+                "cannot be one of its own elements",
+            )
+        ]
+
+
+@pytest.mark.unit
+class TestTimeArgumentsRenderByExample:
+    """Seen live (D6): the run sent 2026-09-06 09:00:00; the model froze it as "$today + 1d at 09:00" since a bare $today + 1d renders to ISO 8601."""
+
+    def _body(self, scheduled_at: str) -> PlaybookBody:
+        return _body(
+            f"""
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: {scheduled_at}
+result_brief: x
+"""
+        )
+
+    async def _validate(self, body: PlaybookBody, recorded_subject: str) -> PlaybookValidation:
+        results = [
+            _source({"to": "a@b.com", "subject": recorded_subject}, "sent"),
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            return await validate_playbook(body, results)
+
+    async def test_prose_around_a_time_placeholder_is_refused_with_the_slot_to_write(
+        self,
+    ) -> None:
+        result = await self._validate(self._body('"$today + 1d at 09:00"'), "2026-09-06 09:00:00")
+
+        assert [issue.where for issue in result.issues] == ["steps[0].args.subject"]
+        problem = result.issues[0].problem
+        assert "'2026-09-06 09:00:00'" in problem
+        assert '{"$time": "$today + 1d", "format": "%Y-%m-%d %H:%M:%S"}' in problem
+
+    async def test_a_bare_placeholder_whose_iso_rendering_is_not_the_tools_layout_is_refused(
+        self,
+    ) -> None:
+        result = await self._validate(self._body('"$today + 1d 09:00"'), "2026-09-06 09:00:00")
+
+        assert [issue.problem for issue in result.issues] == [
+            "'subject' was '2026-09-06 09:00:00' in this run, whose layout is "
+            "'%Y-%m-%d %H:%M:%S'; $today + 1d 09:00 renders as ISO 8601, so write "
+            '{"$time": "$today + 1d 09:00", "format": "%Y-%m-%d %H:%M:%S"}'
+        ]
+
+    async def test_a_bare_placeholder_matching_the_tools_layout_is_accepted(self) -> None:
+        dated = await self._validate(self._body('"$today + 1d"'), "2026-09-06")
+        timed = await self._validate(self._body('"$now + 1h"'), "2026-09-06T10:00:00+00:00")
+
+        assert dated.issues == []
+        assert timed.issues == []
+
+    @pytest.mark.regression
+    async def test_a_utc_timestamp_written_with_z_is_the_iso_layout(self) -> None:
+        """2026-09-06T10:00:00Z and 2026-09-06T10:00:00+00:00 are one ISO 8601 moment and layout."""
+        bare = await self._validate(self._body('"$now + 1h"'), "2026-09-06T10:00:00Z")
+        inside = await self._validate(self._body('"Sent $now"'), "Sent 2026-09-06T10:00:00Z")
+
+        assert bare.issues == []
+        assert inside.issues == []
+
+    async def test_a_time_slot_in_the_tools_layout_is_accepted_and_a_wrong_one_refused(
+        self,
+    ) -> None:
+        good = _body(
+            """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: {"$time": "$today + 1d 09:00", "format": "%Y-%m-%d %H:%M:%S"}
+result_brief: x
+"""
+        )
+        bad = _body(
+            """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: {"$time": "$today + 1d 09:00", "format": "%d/%m/%Y"}
+result_brief: x
+"""
+        )
+        accepted = await self._validate(good, "2026-09-06 09:00:00")
+        refused = await self._validate(bad, "2026-09-06 09:00:00")
+
+        assert accepted.issues == []
+        assert [(issue.where, issue.problem) for issue in refused.issues] == [
+            (
+                "steps[0].args.subject",
+                "'subject' was '2026-09-06 09:00:00' in this run, whose layout is "
+                "'%Y-%m-%d %H:%M:%S', not '%d/%m/%Y'; write "
+                '{"$time": "$today + 1d 09:00", "format": "%Y-%m-%d %H:%M:%S"}',
+            )
+        ]
+
+    async def test_words_around_the_recorded_date_are_kept_in_the_slot_to_write(self) -> None:
+        """Seen live (D4): the run titled the todo "Plan for September 5, 2026"; the hint carries the words, so the written slot does too."""
+        refused = await self._validate(
+            self._body('"Plan for $today"'), "Plan for September 5, 2026"
+        )
+        assert [(issue.where, issue.problem) for issue in refused.issues] == [
+            (
+                "steps[0].args.subject",
+                "'subject' was 'Plan for September 5, 2026' in this run; 'Plan for $today' "
+                "renders its placeholder as ISO 8601 inside that text, which is not this "
+                'layout. Write the whole value as {"$time": "$today", "format": "Plan for '
+                '%B %d, %Y"}, with the clock inside the placeholder',
+            )
+        ]
+        accepted = await self._validate(
+            _body(
+                """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: {"$time": "$today", "format": "Plan for %B %d, %Y"}
+result_brief: x
+"""
+            ),
+            "Plan for September 5, 2026",
+        )
+        assert accepted.issues == []
+
+    async def test_a_malformed_time_slot_is_refused_by_its_own_rule(self) -> None:
+        body = _body(
+            """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject: {"$time": "$steps.x.when", "format": "%Y"}
+result_brief: x
+"""
+        )
+        result = await self._validate(body, "2026-09-06 09:00:00")
+
+        assert len(result.issues) == 1
+        assert result.issues[0].problem.startswith("$time takes one time placeholder")
+
+    @pytest.mark.regression
+    async def test_a_malformed_time_slot_nested_in_an_argument_is_refused_too(self) -> None:
+        """Unchecked on write, a nested slot reached the replay and failed every run of its workflow."""
+        body = _body(
+            """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject:
+        window:
+          - {"$time": "$today + 1d 9am", "format": "%Y-%m-%d %H:%M:%S"}
+result_brief: x
+"""
+        )
+        result = await self._validate(body, "2026-09-06 09:00:00")
+
+        assert [issue.kind for issue in result.issues] == [PlaybookRefusal.TIME_EXPRESSION]
+        assert result.issues[0].where.endswith(".args.subject.window[0]")
+
+    async def _validate_nested(self, slot: str, recorded: object) -> PlaybookValidation:
+        body = _body(
+            f"""
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: a@b.com
+      subject:
+        window:
+          - first
+          - {slot}
+result_brief: x
+"""
+        )
+        results = [_source({"to": "a@b.com", "subject": recorded}, "sent")]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            return await validate_playbook(body, results)
+
+    async def test_a_nested_time_slot_is_held_to_the_layout_its_own_place_took(self) -> None:
+        slot = '{"$time": "$today + 1d", "format": "%Y-%m-%d"}'
+        took = {"window": ["first", "2026-09-06 09:00:00"]}
+
+        result = await self._validate_nested(slot, took)
+
+        assert [issue.problem for issue in result.issues] == [
+            "'subject.window[1]' was '2026-09-06 09:00:00' in this run, whose layout is "
+            "'%Y-%m-%d %H:%M:%S', not '%Y-%m-%d'; write "
+            '{"$time": "$today + 1d", "format": "%Y-%m-%d %H:%M:%S"}'
+        ]
+
+    @pytest.mark.parametrize(
+        "took",
+        [
+            {"window": ["first", "2026-09-06"]},
+            {"window": ["2026-09-06 09:00:00"]},
+            {"window": "2026-09-06 09:00:00"},
+            "2026-09-06 09:00:00",
+        ],
+        ids=["same layout", "shorter list", "not a list", "not a mapping"],
+    )
+    async def test_a_nested_time_slot_with_no_differing_example_at_its_place_is_accepted(
+        self, took: object
+    ) -> None:
+        slot = '{"$time": "$today + 1d", "format": "%Y-%m-%d"}'
+
+        result = await self._validate_nested(slot, took)
+
+        assert result.issues == []
+
+    async def test_every_argument_is_checked_even_after_one_is_refused(self) -> None:
+        """One refusal per argument, in argument order, so several wrong arguments are told all at once, not one per round trip."""
+        body = _body(
+            """
+description: x
+steps:
+  - id: mail
+    tool: send_email
+    args:
+      to: 5
+      cc: nobody
+      subject: {"$time": "$today", "format": "%Y-%m-%d"}
+      retries: $item
+result_brief: x
+"""
+        )
+        results = [
+            _source(
+                {
+                    "to": 5,
+                    "cc": "nobody",
+                    "subject": "2026-09-06",
+                    "retries": 0,
+                },
+                "sent",
+            )
+        ]
+        with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
+            result = await validate_playbook(body, results)
+        assert [(issue.where, issue.problem) for issue in result.issues] == [
+            ("steps[0].args.to", "expected string, got int"),
+            ("steps[0].args.cc", "send_email takes no arg 'cc'; it takes: retries, subject, to"),
+            (
+                "steps[0].args.retries",
+                "$item addresses the element of a for_each, and this step is not one",
+            ),
+        ]
+
+
+@pytest.mark.unit
+class TestSourcesLineUpWithToolSteps:
+    async def test_too_many_sources_is_a_bug_named_with_both_counts(self) -> None:
+        body = _body(VALID_YAML)
+        sources = [_source({}, {"items": [1]})] * 5
+
+        with (
+            patch(f"{MODULE}.get_tool_registry", return_value=_registry()),
+            pytest.raises(ValueError, match="^5 sources for 2 tool steps$"),
+        ):
+            await validate_playbook(body, sources)
+
+
+async def test_a_value_an_enum_reference_accepts_is_not_refused_as_the_null_beside_it() -> None:
+    """Live gpt-5.6-luna 2026-11-03: priority "none" under anyOf [$ref, null] was refused as "expected null"."""
+    registry = _schema_registry(
+        create_todo={"priority": {"anyOf": [{"$ref": "#/$defs/Priority"}, {"type": "null"}]}}
+    )
+    body = _body(
+        """
+description: A todo with a priority
+steps:
+  - id: todo
+    tool: create_todo
+    args:
+      priority: none
+result_brief: x
+"""
+    )
+
+    with patch(f"{MODULE}.get_tool_registry", return_value=registry):
+        result = await validate_playbook(body)
+
+    assert result.issues == []
+
+
+@tool
+def _filtered_search(
+    query: str, open_only: bool, first: int, ratio: float, labels: list[str]
+) -> str:
+    """Search issues."""
+    return query
+
+
+class TestTypedArgs:
+    def test_each_plain_string_is_read_as_the_scalar_its_tool_takes(self) -> None:
+        args = {"labels": ["5"], "query": "42", "open_only": " True ", "first": "5", "ratio": "2.5"}
+
+        assert typed_args(args, _filtered_search) == {
+            "labels": ["5"],
+            "query": "42",
+            "open_only": True,
+            "first": 5,
+            "ratio": 2.5,
+        }
+
+    @pytest.mark.parametrize(
+        ("key", "text", "read"),
+        [
+            ("open_only", "FALSE", False),
+            ("open_only", "maybe", "maybe"),
+            ("first", "5.0", 5),
+            ("first", "five", "five"),
+            ("ratio", "3", 3),
+        ],
+    )
+    def test_a_string_reads_as_its_scalar_or_stays_as_written(
+        self, key: str, text: str, read: object
+    ) -> None:
+        assert typed_args({key: text}, _filtered_search) == {key: read}
+
+    def test_a_placeholder_is_left_for_the_replay_to_fill_and_the_rest_still_read(self) -> None:
+        args = {"query": "x", "first": "$user.limit", "open_only": "true", "unknown": "7"}
+
+        assert typed_args(args, _filtered_search) == {
+            "query": "x",
+            "first": "$user.limit",
+            "open_only": True,
+            "unknown": "7",
+        }

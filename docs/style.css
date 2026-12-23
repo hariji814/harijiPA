@@ -1,0 +1,176 @@
+@font-face {
+  font-family: 'PP Editorial New';
+  src: url('/fonts/PPEditorialNew-Ultralight.otf') format('opentype');
+  font-weight: 200;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'PP Editorial New';
+  src: url('/fonts/PPEditorialNew-UltralightItalic.otf') format('opentype');
+  font-weight: 200;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'PP Editorial New';
+  src: url('/fonts/PPEditorialNew-Regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'PP Editorial New';
+  src: url('/fonts/PPEditorialNew-Italic.otf') format('opentype');
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'PP Editorial New';
+  src: url('/fonts/PPEditorialNew-Ultrabold.otf') format('opentype');
+  font-weight: 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'PP Editorial New';
+  src: url('/fonts/PPEditorialNew-UltraboldItalic.otf') format('opentype');
+  font-weight: 800;
+  font-style: italic;
+}
+
+img {
+  border-radius: 15px !important;
+  cursor: pointer !important;
+}
+
+#content-area {
+  max-width: 100%;
+}
+
+#sidebar-content {
+  padding: 1.2rem 1rem;
+}
+
+.dark #sidebar {
+  background-color: #1a1a1a60 !important;
+  border: none;
+}
+
+/* #almond-background-color { */
+/* background: #11111100; */
+/* } */
+
+#sidebar:first-child ul {
+  background: transparent;
+}
+
+.code-block {
+  border: none !important;
+}
+
+.dark .card {
+  background: #ffffff08;
+  border: none;
+}
+
+/* Reduce right TOC sidebar width */
+#table-of-contents-layout {
+  width: 18rem !important;
+}
+
+#table-of-contents {
+  width: 15.5rem !important;
+}
+
+/* Enlarge custom image icons (macOS-style app icons) in the sidebar */
+#sidebar img[src^='/images/icons/'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-width: 1.25rem;
+  aspect-ratio: 1;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 0 !important;
+  cursor: default !important;
+}
+
+/* Tighter, smaller typography (Poke-style density) */
+#page-title {
+  font-size: 1.625rem;
+}
+
+#content-area header .prose {
+  font-size: 1rem;
+}
+
+#content-area .prose p,
+#content-area .prose li,
+#content-area .prose td,
+#content-area .prose th,
+#content-area .prose blockquote {
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+#content-area .prose h1 {
+  font-size: 1.75rem;
+}
+
+#content-area .prose h2 {
+  font-size: 1.25rem;
+}
+
+#content-area .prose h3 {
+  font-size: 1.05rem;
+}
+
+#content-area .prose h4 {
+  font-size: 0.95rem;
+}
+
+#content-area .prose code {
+  font-size: 0.8125rem;
+}
+
+/* Release notes: the newest release repeats the hero already shown in the large
+   page header (the page <Frame>) directly above it. Hide the in-block copy so
+   the image appears once on the page. The image stays in the MDX source — and
+   therefore in the RSS feed that powers the in-app "What's New" card — only its
+   on-page duplicate is suppressed. Scoped via `#content:has(> div > .frame)` so
+   it only affects the main release-notes page (the only one with a page header);
+   `:not(.update-container ~ .update-container)` selects just the first/newest
+   release, so older releases and the year/sub-pages keep their in-block images.
+
+   Match the first child generically (`> :first-child:has(img)`) instead of a
+   specific wrapper element: Mintlify wraps a lone leading image differently
+   between environments. The local `mintlify dev` CLI emits a paragraph span
+   (`span[data-as="p"]`), while production wraps it in the image-zoom span
+   (`span[data-rmiz]`) and drops the paragraph. Targeting `span[data-as="p"]`
+   only matched in dev, so the duplicate leaked through in prod. `:first-child`
+   plus the newest-release scope keeps this limited to the one image that
+   duplicates the page hero. */
+#content:has(> div > .frame)
+  .update-container:not(.update-container ~ .update-container)
+  [data-component-part="update-content"]
+  > :first-child:has(img) {
+  display: none !important;
+}
+
+/* Release notes: older releases without their own in-block image show a
+   fallback banner, so every entry has a visual (mirrors the in-app card's
+   `imageUrl ?? fallback`). Never the newest: its image, or the same fallback,
+   is already the page header. Scoped to the main release-notes page. */
+#content:has(> div > .frame)
+  .update-container
+  ~ .update-container:not(:has([data-component-part="update-content"] img))
+  [data-component-part="update-content"]::before {
+  content: "";
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 1.25rem;
+  border-radius: 15px;
+  background: url("/images/changelog/release-notes-hero.png") center / cover no-repeat;
+}

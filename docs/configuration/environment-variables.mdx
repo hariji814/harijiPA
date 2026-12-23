@@ -1,0 +1,373 @@
+---
+title: "Environment Variables"
+description: "Complete guide to configuring environment variables for harijiPA"
+icon: "key"
+---
+
+Look up what each setting in an `.env` file does.
+
+<Tip>
+  **Self-hosting?** You don't need this page to get started. `gaia up` writes a working configuration and generates every secret. See [CLI setup](/self-hosting/cli-setup). Add AI and tool keys in **Settings → Providers & Tools**, no file editing needed.
+</Tip>
+
+Most variables are optional. A missing key turns off one feature, and the app still starts.
+
+## How settings load
+
+Settings live in `apps/api/app/config/settings.py` and run in one of three modes:
+
+| Mode | What is required |
+| --- | --- |
+| Development | Little. Missing keys just disable features |
+| Self-host (`ENV=selfhost`) | Database addresses and machine secrets. Provider keys are set at runtime |
+| Production | Database addresses and secrets. A missing integration key turns that integration off with a warning, and harijiPA still boots |
+
+---
+
+## Manual setup (contributors)
+
+<Steps>
+  <Step title="Copy the example files">
+    ```bash
+    cp apps/api/.env.example apps/api/.env
+    cp apps/web/.env.example apps/web/.env
+    ```
+  </Step>
+  <Step title="Set the minimum">
+    In `apps/api/.env`:
+
+    ```bash
+    ENV=development
+    MONGO_DB=mongodb://mongo:27017/gaia
+    REDIS_URL=redis://redis:6379
+    AUTH_MODE=local
+    ```
+
+    `AUTH_MODE=local` gives email-and-password sign-in with no outside service. For WorkOS, use `AUTH_MODE=workos` and set the [WorkOS variables](#authentication-oauth).
+  </Step>
+  <Step title="Start">
+    ```bash
+    mise dev
+    ```
+  </Step>
+</Steps>
+
+---
+
+## API Environment Variables
+
+<Note>
+  On a self-hosted instance, the provider and tool keys (AI providers, search, Firecrawl, OpenWeather, LlamaParse, GitHub, Cloudinary, Composio, Resend, E2B) can be set in **Settings → Providers & Tools** instead, where they are stored encrypted. The environment variable is used when nothing is saved there.
+</Note>
+
+### Always Required
+
+These are required in **every** mode:
+
+| Variable                 | Description                               |
+| ------------------------ | ----------------------------------------- |
+| `ENV`                    | `development`, `production`, or `selfhost` |
+| `MONGO_DB`               | MongoDB connection string                 |
+| `REDIS_URL`              | Redis connection string                   |
+
+In production and self-host, these are also required:
+
+| Variable                    | Description                                                          |
+| --------------------------- | -------------------------------------------------------------------- |
+| `POSTGRES_URL`              | PostgreSQL connection (optional in development)                      |
+| `RABBITMQ_URL`              | RabbitMQ connection (optional in development)                        |
+| `AGENT_SECRET`              | Voice agent authentication secret                                    |
+| `BOT_SESSION_TOKEN_SECRET`  | Secret for bot session tokens (min 32 chars)                          |
+| `EMAIL_UNSUBSCRIBE_SECRET`  | Secret for signing unsubscribe links                                 |
+
+### Instance & Auth Mode
+
+| Variable           | Default    | Description                                                                                     |
+| ------------------ | ---------- | ----------------------------------------------------------------------------------------------- |
+| `AUTH_MODE`        | `workos`   | `local` (email + password sign-in) or `workos` (AuthKit hosted UI). Self-host uses `local`; production refuses it. |
+| `INSTANCE_SECRET`  | generated  | Signs local sessions and derives the key that encrypts stored provider credentials. `gaia up` writes a random one into `.env` on a fresh install, which keeps the key out of the database. If it is unset, a secret is generated on first boot and stored in the database next to the credentials it encrypts, so anyone with a database dump can decrypt them. Never change it once credentials are stored. |
+| `OLLAMA_BASE_URL`  | unset | Ollama endpoint as seen by the backend; unset means no Ollama lane. Inside Docker use `http://host.docker.internal:11434`; native runs use `localhost`. |
+
+### Environment & Deployment
+
+| Variable                    | Default                  | Description                   |
+| --------------------------- | ------------------------ | ----------------------------- |
+| `HOST`                      | `https://api.heygaia.io` | API host URL                  |
+| `FRONTEND_URL`              | `https://heygaia.io`     | Frontend app URL              |
+| `ENABLE_PROFILING`          | `false`                  | Enable performance profiling  |
+| `SHOW_MISSING_KEY_WARNINGS` | `true`                   | Log warnings for missing keys |
+| `BLOB_STORE`                | per deployment           | Where uploaded and generated files live: `local` (self-host), `s3` or `cloudinary`. Never `local` in production |
+| `LOCAL_FILE_STORAGE_PATH`   | `/var/lib/gaia/files`    | Folder for files under `BLOB_STORE=local`; the self-host compose mounts a volume here |
+| `S3_ENDPOINT_URL`           | unset                    | S3 API URL of the bucket service under `BLOB_STORE=s3`, such as `https://<account>.r2.cloudflarestorage.com`. Required with `s3` |
+| `S3_BUCKET`                 | unset                    | Bucket name under `BLOB_STORE=s3`. Required with `s3` |
+| `S3_ACCESS_KEY_ID`          | unset                    | Access key for the bucket. Required with `s3` |
+| `S3_SECRET_ACCESS_KEY`      | unset                    | Secret key for the bucket. Required with `s3` |
+| `S3_REGION`                 | unset                    | Signing region, such as `auto` on R2 and Railway. Unset signs for `us-east-1` |
+| `S3_ADDRESSING_STYLE`       | `virtual`                | `virtual` puts the bucket in the host name (AWS, R2, B2, Railway); `path` puts it in the path (MinIO, older Railway buckets) |
+| `LOOPBACK_HOST_ALIAS`       | unset                    | Hostname that reaches the host from inside the container (`host.docker.internal` in the self-host compose), so a custom MCP server added as `localhost` still works |
+
+---
+
+### Database & Message Queue
+
+<Note>When using Docker Compose, these have sensible defaults.</Note>
+
+| Variable        | Docker Default                                           | Description                   |
+| --------------- | -------------------------------------------------------- | ----------------------------- |
+| `POSTGRES_URL`  | `postgresql://postgres:postgres@postgres:5432/langgraph` | PostgreSQL connection         |
+| `RABBITMQ_URL`  | `amqp://guest:guest@rabbitmq:5672/`                      | RabbitMQ for message queue    |
+
+---
+
+### Authentication & OAuth
+
+| Variable                    | Required  | Description                          |
+| --------------------------- | --------- | ------------------------------------ |
+| `WORKOS_API_KEY`            | Only when `AUTH_MODE=workos` | WorkOS API key for authentication |
+| `WORKOS_CLIENT_ID`          | Only when `AUTH_MODE=workos` | WorkOS client ID                 |
+| `WORKOS_COOKIE_PASSWORD`    | Only when `AUTH_MODE=workos` | Secret for session cookies (min 32 chars) |
+| `DISCORD_OAUTH_CLIENT_ID`   | Optional  | Discord OAuth app client ID          |
+| `DISCORD_OAUTH_CLIENT_SECRET` | Optional | Discord OAuth app client secret     |
+| `SLACK_OAUTH_CLIENT_ID`     | Optional  | Slack OAuth app client ID            |
+| `SLACK_OAUTH_CLIENT_SECRET` | Optional  | Slack OAuth app client secret        |
+
+<Note>
+  `AUTH_MODE` selects the sign-in method: `workos` routes users through
+  WorkOS's AuthKit hosted UI, while `local` enables first-party email +
+  password accounts (the self-host default, also usable in development so
+  contributors need no WorkOS account — the first account created becomes the
+  instance admin, and others join by invite link from Settings → Members). The
+  three `WORKOS_*`
+  variables are validated and required only when `AUTH_MODE=workos`.
+</Note>
+
+<Note>
+  Computed OAuth callback URLs are generated automatically: -
+  `WORKOS_REDIRECT_URI` → `{HOST}/api/v1/oauth/workos/callback` -
+  `COMPOSIO_REDIRECT_URI` → `{HOST}/api/v1/oauth/composio/callback` -
+  `DISCORD_OAUTH_REDIRECT_URI` → `{HOST}/api/v1/platform-auth/discord/callback` -
+  `SLACK_OAUTH_REDIRECT_URI` → `{HOST}/api/v1/platform-auth/slack/callback`
+</Note>
+
+<Note>
+  `DISCORD_OAUTH_CLIENT_ID` and `SLACK_OAUTH_CLIENT_ID` are optional, without them, users must link their accounts using the `/auth` bot command instead of the web UI. See [Discord Bot](/bots/discord) and [Slack Bot](/bots/slack) for setup instructions.
+</Note>
+
+---
+
+### AI & Machine Learning
+
+<Tip>
+  Self-host: set these in **Settings → Providers & Tools** instead. The variables are fallbacks, and a saved key wins.
+</Tip>
+
+| Variable             | Description                            |
+| -------------------- | -------------------------------------- |
+| `OPENROUTER_API_KEY` | OpenRouter API key                     |
+| `OPENAI_API_KEY`     | OpenAI API key                         |
+| `GOOGLE_API_KEY`     | Google AI API key for Gemini; also embeds tools for tool search (without it, a local model does that) |
+| `OLLAMA_BASE_URL`    | Ollama endpoint (see [Instance & Auth Mode](#instance-auth-mode)) |
+| `CLOUDFLARE_AI_ACCOUNT_ID` | Cloudflare account ID for Workers AI. With the token set too, Workers AI is added after every other provider |
+| `CLOUDFLARE_AI_API_TOKEN`  | Cloudflare API token with Workers AI access |
+
+OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are also configured through **Settings → Providers & Tools**.
+
+---
+
+### Search & Web Content
+
+| Variable              | Description                      |
+| --------------------- | -------------------------------- |
+| `TAVILY_API_KEY`      | Tavily search API                |
+| `LLAMA_INDEX_KEY`     | LlamaParse, for reading scanned PDFs (text PDFs and Office files need no key) |
+| `FIRECRAWL_API_KEY`   | Firecrawl web scraping           |
+| `OPENWEATHER_API_KEY` | OpenWeather API for weather data |
+| `EXA_API_KEY`         | Exa web search                   |
+| `BRAVE_API_KEY`       | Brave web search                 |
+| `SEARXNG_BASE_URL`    | A SearXNG instance for web search, no key |
+
+---
+
+### Media & Content Processing
+
+| Variable                | Description                      |
+| ----------------------- | -------------------------------- |
+| `ASSEMBLYAI_API_KEY`    | AssemblyAI for speech-to-text    |
+| `DEEPGRAM_API_KEY`      | Deepgram for audio transcription |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name            |
+| `CLOUDINARY_API_KEY`    | Cloudinary API key               |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret            |
+
+---
+
+### External Integrations
+
+| Variable                  | Description                      |
+| ------------------------- | -------------------------------- |
+| `COMPOSIO_KEY`            | Composio integration key         |
+| `COMPOSIO_WEBHOOK_SECRET` | Webhook verification secret      |
+| `E2B_API_KEY`             | E2B code sandbox API key         |
+| `LOCAL_CODE_SANDBOX`      | Self-host only: run code in local Docker containers when no E2B key is set. Set by the `docker-compose.sandbox.yml` override (`gaia up --code-sandbox`), which also mounts the Docker socket; never set it by hand |
+| `LOCAL_SANDBOX_LAB_EVENTS_CALLBACK_URL` | Self-host only: where coding-agent runs in a local sandbox report back (the proxy on the host gateway). Set by the same `docker-compose.sandbox.yml` override |
+| `RESEND_API_KEY`          | Resend email API key             |
+| `RESEND_AUDIENCE_ID`      | Resend audience ID               |
+| `EMAIL_FROM`              | Sender of notification and brief email, on a domain your Resend account verifies. Defaults to `brief@` your `FRONTEND_URL` host on a self-host |
+| `BLOG_BEARER_TOKEN`       | Bearer token for blog management |
+
+---
+
+### Memory & Context
+
+Self-hosted memory runs on PostgreSQL (pgvector) and a local embedding model that loads inside the API process. No keys are needed, and the defaults work. A local reranker orders search results. harijiPA Cloud embeds memory with OpenAI instead and uses the same reranker.
+
+<Accordion title="Tuning variables">
+  | Variable | Description |
+  | --- | --- |
+  | `GAIA_EMBEDDING_MODEL` | Embedding model name (default `mixedbread-ai/mxbai-embed-large-v1`) |
+  | `GAIA_EMBEDDING_DIM` | Embedding vector dimension (default `1024`) |
+  | `MEMORY_ONNX_THREADS` | ONNX intra-op threads for the local embedding model (default `4`) |
+  | `MEMORY_MODEL_CACHE_DIR` | Persistent cache for fastembed model weights (~1.85GB, avoids re-download) |
+</Accordion>
+
+---
+
+### Payments
+
+| Variable                       | Description               |
+| ------------------------------ | ------------------------- |
+| `DODO_PAYMENTS_API_KEY`        | Dodo Payments API key     |
+| `DODO_WEBHOOK_PAYMENTS_SECRET` | Dodo webhook verification |
+
+<Note>
+  Self-host never contacts Dodo, so no payment keys are needed.
+</Note>
+
+---
+
+### Voice Agent
+
+| Variable              | Description                       |
+| --------------------- | --------------------------------- |
+| `LIVEKIT_URL`         | LiveKit server URL                |
+| `LIVEKIT_API_KEY`     | LiveKit API key                   |
+| `LIVEKIT_API_SECRET`  | LiveKit API secret                |
+| `AGENT_SECRET`        | Voice agent authentication secret |
+| `DEEPGRAM_API_KEY`    | Deepgram speech-to-text API key   |
+| `ELEVENLABS_API_KEY`  | ElevenLabs TTS API key            |
+| `ELEVENLABS_TTS_MODEL`| ElevenLabs TTS model ID           |
+| `ELEVENLABS_VOICE_ID` | ElevenLabs voice ID               |
+| `GAIA_BACKEND_URL`    | Backend URL for voice agent       |
+
+---
+
+### Monitoring & Analytics
+
+| Variable                | Description               |
+| ----------------------- | ------------------------- |
+| `SENTRY_DSN`            | Sentry error tracking DSN |
+| `POSTHOG_PROJECT_TOKEN` | PostHog project token     |
+| `OPIK_API_KEY`          | Opik evaluation API key   |
+| `OPIK_WORKSPACE`        | Opik workspace ID         |
+
+---
+
+## Web Environment Variables
+
+Set these in `apps/web/.env`:
+
+| Variable                        | Description                                          |
+| ------------------------------- | ---------------------------------------------------- |
+| `NEXT_PUBLIC_API_BASE_URL`      | API endpoint (e.g., `http://localhost:8000/api/v1/`) |
+| `NEXT_PUBLIC_BLOG_BEARER_TOKEN` | Optional blog admin token                            |
+
+---
+
+## Full Example
+
+<Accordion title="Complete apps/api/.env example (development, local auth)">
+```bash
+# Environment
+ENV=development
+HOST=http://localhost:8000
+FRONTEND_URL=http://localhost:3000
+
+# Databases (Docker defaults)
+
+MONGO_DB=mongodb://mongo:27017/gaia
+REDIS_URL=redis://redis:6379
+POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
+RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+
+# Auth — email + password, no external provider needed
+
+AUTH_MODE=local
+
+# To use WorkOS instead, set AUTH_MODE=workos and add:
+# WORKOS_API_KEY=sk_test_xxxx
+# WORKOS_CLIENT_ID=client_xxxx
+# WORKOS_COOKIE_PASSWORD=your-32-character-random-secret
+
+# AI (add what you need — or configure in Settings → Providers & Tools)
+
+OPENAI_API_KEY=sk-xxxx
+GOOGLE_API_KEY=AIza-xxxx
+
+# Search & Tools
+
+TAVILY_API_KEY=tvly-xxxx
+FIRECRAWL_API_KEY=fc-xxxx
+
+# Media
+
+CLOUDINARY_CLOUD_NAME=your-cloud
+CLOUDINARY_API_KEY=xxxx
+CLOUDINARY_API_SECRET=xxxx
+
+# Monitoring
+
+SENTRY_DSN=https://xxxx@sentry.io/xxxx
+POSTHOG_PROJECT_TOKEN=phc_xxxx
+
+```
+</Accordion>
+
+<Accordion title="Minimal apps/api/.env example (self-host)">
+`gaia up` generates this for you — shown here for reference:
+
+```bash
+ENV=selfhost
+AUTH_MODE=local
+
+MONGO_DB=mongodb://mongo:27017/gaia
+REDIS_URL=redis://redis:6379
+POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
+RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+
+# Generated per machine by gaia up — never commit these anywhere
+AGENT_SECRET=<generated>
+BOT_SESSION_TOKEN_SECRET=<generated>
+EMAIL_UNSUBSCRIBE_SECRET=<generated>
+```
+
+Everything else is optional. AI provider keys are added at runtime in
+**Settings → Providers & Tools**; Infisical is never contacted.
+</Accordion>
+
+---
+
+## Generate the file for you
+
+`gaia up` writes a complete self-host configuration. For a source checkout, run the interactive wizard:
+
+```bash
+gaia init
+```
+
+It reads the config schema and `.env.example`, asks only for missing values, and checks the result.
+
+---
+
+## See Also
+
+- [Development Setup](/developers/development-setup)
+

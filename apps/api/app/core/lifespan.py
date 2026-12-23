@@ -1,0 +1,173 @@
+import asyncio
+from collections.abc import AsyncGenerator, MutableMapping
+from contextlib import asynccontextmanager
+import signal
+
+from fastapi import FastAPI
+from posthog import Posthog
+
+from app.agents.llm.metrics import create_llm_series
+from app.api.v1.middleware.internal_caller_metrics import create_internal_caller_series
+from app.config.settings import settings
+from app.constants.analytics import POSTHOG_PROVIDER_KEY
+from app.constants.log_tags import LogTag
+from app.core.lazy_loader import providers
+from app.core.provider_registration import (
+    unified_shutdown,
+    unified_startup,
+)
+from app.core.runtime_config_subscriber import (
+    start_runtime_config_subscriber,
+    stop_runtime_config_subscriber,
+)
+from app.core.shutdown_signal import install_shutdown_signal, remove_shutdown_signal
+from app.services.briefing.metrics import create_brief_run_series
+from app.services.briefing.scouts.metrics import create_alerted_scout_series
+from app.services.composio.webhook_metrics import create_composio_webhook_series
+from app.services.conversation.composition import (
+    build_runtime_ports,
+    drain_conversation_steps,
+)
+from app.services.conversation.runtime import install_runtime_ports
+from app.services.conversation.stream_metrics import create_events_stream_series
+from app.services.delivery_alerts.dead_letter_tap import (
+    start_dead_letter_tap,
+    stop_dead_letter_tap,
+)
+from app.services.device.revoke_listener import (
+    start_revoke_listener,
+    stop_revoke_listener,
+)
+from app.services.device.up_listener import start_up_listener, stop_up_listener
+from app.services.latency_metrics import create_chat_turn_series
+from app.services.links.metrics import create_link_mint_series
+from app.services.oauth.metrics import create_oauth_callback_series
+from app.services.payments.webhook_metrics import create_payment_webhook_series
+from app.services.render.chromium import close_chromium
+from app.services.scheduler_metrics import create_scheduled_task_series
+from app.services.workflow.playbook.metrics import create_alerted_series
+from app.utils.background_tasks import spawn_background_task
+from app.utils.browser_reaper import start_browser_reaper, stop_browser_reaper
+from app.utils.context_utils import _CONTEXT_EXECUTOR
+from app.utils.crawl_obscura import shutdown_crawl_obscura
+from app.worker import build_main_worker
+from app.workers.brief_workers import build_brief_worker, build_scout_worker
+from app.workers.queue_workers import start_queue_workers, stop_queue_workers
+from shared.py.wide_events import log, log_context
+
+
+async def _start_background_jobs(
+    services_ready: asyncio.Event, background_jobs: MutableMapping[str, object]
+) -> None:
+    """Once the required services are up, start the dead-letter tap and a queue worker per ARQ queue."""
+    await services_ready.wait()
+    start_dead_letter_tap(background_jobs)
+    start_queue_workers(
+        background_jobs,
+        (build_main_worker, build_brief_worker, build_scout_worker),
+    )
+
+
+async def _stop_background_jobs(
+    jobs_starter: asyncio.Task[None] | None, background_jobs: MutableMapping[str, object]
+) -> None:
+    """Stop the jobs from starting if they have not yet, then stop every queue worker and the tap."""
+    if jobs_starter is not None:
+        jobs_starter.cancel()
+        await asyncio.wait({jobs_starter})
+    await stop_queue_workers(background_jobs)
+    await stop_dead_letter_tap(background_jobs)
+
+
+def _create_alerted_series() -> None:
+    """Create every series an alert reads at zero, so an alert on a rate has a baseline from boot."""
+    create_link_mint_series()
+    create_internal_caller_series()
+    create_chat_turn_series()
+    create_events_stream_series()
+    create_llm_series()
+    create_scheduled_task_series()
+    create_payment_webhook_series()
+    create_oauth_callback_series()
+    create_composio_webhook_series()
+    create_alerted_series()
+    create_brief_run_series()
+    create_alerted_scout_series()
+
+
+def _stop_process_if_jobs_failed_to_start(task: asyncio.Task[None]) -> None:
+    """Stop the process when the background jobs could not start, so it never serves without them."""
+    if task.cancelled() or task.exception() is None:
+        return
+    log.error(f"{LogTag.WORKER} Background jobs failed to start; stopping the process")
+    signal.raise_signal(signal.SIGTERM)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    """Manage application lifespan with lazy providers, handling startup and shutdown.
+
+    Boot runs in its own boundary so a failed start is one queryable api_startup
+    event; the boundary covers startup only, not the yield, or the pod would
+    emit a single event at exit.
+    """
+    posthog_client: Posthog | None = None
+    # Holds the background job runners started below, for shutdown to stop.
+    background_jobs: MutableMapping[str, object] = {}
+    jobs_starter: asyncio.Task[None] | None = None
+    try:
+        async with log_context("api_startup", component="lifespan"):
+            if not settings.POSTHOG_PROJECT_TOKEN or not settings.POSTHOG_HOST:
+                missing_var = (
+                    "POSTHOG_PROJECT_TOKEN"
+                    if not settings.POSTHOG_PROJECT_TOKEN
+                    else "POSTHOG_HOST"
+                )
+                # Never block boot: the SILENT loader no-ops captures. Analytics off
+                # is only a fault where harijiPA Cloud's product analytics are expected.
+                log_missing = log.error if settings.deployment.product_analytics else log.info
+                log_missing(
+                    f"{LogTag.STARTUP} PostHog not configured — analytics captures will no-op",
+                    missing_var=missing_var,
+                )
+            install_shutdown_signal()
+            services_ready = await unified_startup()
+            install_runtime_ports(build_runtime_ports())
+            if settings.POSTHOG_PROJECT_TOKEN and settings.POSTHOG_HOST:
+                posthog_client = providers.get(POSTHOG_PROVIDER_KEY)
+            start_browser_reaper()
+            start_revoke_listener()
+            start_up_listener()
+            start_runtime_config_subscriber()
+            _create_alerted_series()
+            # Last: jobs run on everything above. On a non-blocking boot they wait
+            # for the background init to bring the required services up.
+            jobs_starter = spawn_background_task(
+                _start_background_jobs(services_ready, background_jobs),
+                name="background_jobs_start",
+                on_done=_stop_process_if_jobs_failed_to_start,
+            )
+        yield
+
+    except Exception as e:
+        raise RuntimeError("Startup failed") from e
+
+    finally:
+        # First: a cancelled job's cleanup still needs the services torn down below.
+        await _stop_background_jobs(jobs_starter, background_jobs)
+        # While Mongo and Redis are still up: running steps settle, none start.
+        await drain_conversation_steps()
+        remove_shutdown_signal()
+        await stop_up_listener()
+        await stop_revoke_listener()
+        await stop_runtime_config_subscriber()
+        await stop_browser_reaper()
+        await shutdown_crawl_obscura()
+        await close_chromium()
+        if posthog_client is not None:
+            # shutdown(), not flush(): flush() only flushes the queue, leaving the
+            # consumer threads and feature-flag poller running; an atexit hook
+            # fires too late for a reload where the process lives on.
+            posthog_client.shutdown()
+        await unified_shutdown()
+        _CONTEXT_EXECUTOR.shutdown(wait=False)

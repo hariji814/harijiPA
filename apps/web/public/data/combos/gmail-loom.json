@@ -1,0 +1,73 @@
+{
+  "slug": "gmail-loom",
+  "toolA": "Gmail",
+  "toolASlug": "gmail",
+  "toolB": "Loom",
+  "toolBSlug": "loom",
+  "tagline": "Attach video context to email workflows and never lose recorded insights in your inbox",
+  "metaTitle": "Gmail + Loom Integration: Loom Videos Summarized by Email",
+  "metaDescription": "Summarize Loom videos you receive by email into text and get recording reminders from threads. harijiPA shares Looms externally. See the setup steps.",
+  "keywords": [
+    "Gmail Loom integration",
+    "Loom video email automation",
+    "Gmail Loom workflow",
+    "send Loom from email",
+    "connect Gmail and Loom",
+    "Loom email summary"
+  ],
+  "intro": "Recorded walkthroughs and email threads often carry different parts of the same conversation. A client emails a question that would take paragraphs to answer in text; a Loom video would explain it in two minutes. A team member records a walkthrough of a problem; the recipients need to email it to external stakeholders with proper context. These two async communication formats rarely work together smoothly.\n\nharijiPA connects Gmail and Loom to make video and email work as a unified async communication layer. When you receive an email that warrants a video response, harijiPA can prompt you to record a video and automatically send the link with a transcript excerpt in reply. When a recording is shared with you, harijiPA can generate a text summary and file it with the relevant email thread so the content is searchable.\n\nFor customer success teams, sales professionals, and async-first remote teams, this integration means video context is never isolated from the email conversations that surround it—and you spend less time deciding whether to type a long reply or record a video.",
+  "useCases": [
+    {
+      "title": "Trigger Loom recording reminders from email threads",
+      "description": "When an email arrives that harijiPA identifies as better suited for a video response—complex explanations, product demos, onboarding walkthroughs—harijiPA flags it and prompts you to record, then handles sending the link as a reply."
+    },
+    {
+      "title": "Summarize videos received by email into text",
+      "description": "When someone emails you a link to a recording, harijiPA generates a text summary of the video content using the recording's transcript and adds it to the email thread as a note, so you can reference key points without rewatching."
+    },
+    {
+      "title": "Share recordings with external email recipients",
+      "description": "When a recording is created internally for client communication, harijiPA drafts the outbound email with the video link, a text summary excerpt, and the relevant context from previous email threads, ready to send with one click."
+    },
+    {
+      "title": "Archive Loom content into searchable email threads",
+      "description": "harijiPA takes recordings shared across various channels and files their transcript summaries into the relevant email thread, creating a single searchable record of both written and video communication."
+    },
+    {
+      "title": "Automated follow-up after video views",
+      "description": "When harijiPA detects that a recipient has viewed your recording (via view notifications), it can draft a follow-up email asking for questions or next steps, keeping the conversation moving."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Gmail and Loom to harijiPA",
+      "description": "Authenticate both accounts in harijiPA's settings. harijiPA accesses your recording library and inbox to coordinate content between them."
+    },
+    {
+      "step": "Define your video-email workflow preferences",
+      "description": "Tell harijiPA when to suggest video responses, how to format summaries in email, and how to handle incoming video links. You set the rules in plain language."
+    },
+    {
+      "step": "Video and email work together automatically",
+      "description": "harijiPA handles the translation between video content and email threads, keeping async communication cohesive and making sure video context is never siloed from the conversations that need it."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Does harijiPA transcribe videos itself or use Loom's built-in transcript?",
+      "answer": "It uses the native transcript where available (Business plans and above include auto-transcription). For recordings without transcripts, it can summarize based on the video title, description, and any captions."
+    },
+    {
+      "question": "Can harijiPA send a video reply directly from Gmail?",
+      "answer": "It facilitates the workflow: it identifies the email needing a video response, prompts you to record, and then sends the link as an email reply once you've completed the recording. The recording step itself happens in the recording app."
+    },
+    {
+      "question": "Does this work for shared workspaces used by a team?",
+      "answer": "Yes. It can be configured to monitor shared workspaces and route video summaries or notifications to the appropriate team member's inbox based on the video's assigned owner or topic."
+    },
+    {
+      "question": "Can harijiPA track whether email recipients have watched the video?",
+      "answer": "If view analytics are available through the video service's API, it can monitor view status and trigger follow-up email drafts when a recipient has watched the recording. This depends on your plan's analytics capabilities."
+    }
+  ]
+}

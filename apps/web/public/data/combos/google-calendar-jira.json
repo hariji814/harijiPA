@@ -1,0 +1,69 @@
+{
+  "slug": "google-calendar-jira",
+  "toolA": "Google Calendar",
+  "toolASlug": "google-calendar",
+  "toolB": "Jira",
+  "toolBSlug": "jira",
+  "tagline": "Schedule sprint ceremonies from Jira milestones and add those events directly to your calendar",
+  "metaTitle": "Google Calendar + Jira Integration: Milestones as Events",
+  "metaDescription": "Schedule sprint ceremonies from Jira and add milestone due dates to Google Calendar. harijiPA updates events when dates move. See the setup steps.",
+  "keywords": [
+    "Google Calendar Jira integration",
+    "Jira Google Calendar sync",
+    "Jira sprint calendar",
+    "Jira milestone calendar event",
+    "Google Calendar Jira automation",
+    "engineering schedule Jira calendar"
+  ],
+  "intro": "Sprint plans, milestones, and release dates live in Jira, but those dates rarely appear automatically in the calendar tool your entire organization uses to schedule meetings and block time. Engineers and project managers end up manually creating calendar events for sprint ceremonies, release dates, and milestone reviews — work that is error-prone and quickly goes stale when the dates change.\n\nharijiPA connects Google Calendar and Jira so your project timeline is always reflected in your calendar. Sprint start and end dates become calendar events automatically. Milestone due dates appear as all-day events with the right context. Release dates block time in the relevant engineers' calendars. When a sprint date changes, harijiPA updates the corresponding calendar event so everyone stays aligned without manual re-entry.\n\nThis integration is essential for engineering teams who use Google Calendar as their primary scheduling tool and treat their issue tracker as the project management source of truth, particularly where coordination with non-engineering stakeholders requires calendar visibility of development milestones.",
+  "useCases": [
+    {
+      "title": "Auto-schedule sprint ceremonies from Jira",
+      "description": "harijiPA reads the sprint dates and automatically creates calendar events for sprint planning, daily standups, sprint review, and retrospective on the correct days with the right attendees."
+    },
+    {
+      "title": "Add milestone due dates to Google Calendar",
+      "description": "When a milestone or version release date is set, harijiPA creates an all-day calendar event so the milestone is visible to everyone in the organization who relies on the calendar for scheduling."
+    },
+    {
+      "title": "Update calendar events when Jira dates change",
+      "description": "If a sprint is extended or a milestone is rescheduled, harijiPA automatically updates the corresponding events and notifies attendees so the calendar stays accurate without manual correction."
+    },
+    {
+      "title": "Block focus time around release dates",
+      "description": "harijiPA detects upcoming release dates and blocks focus time in engineers' calendars in the days before the release, protecting time for final testing and bug fixes without requiring a manual calendar update."
+    },
+    {
+      "title": "Create issues from calendar events",
+      "description": "When a planning meeting or design review is added to the calendar, harijiPA can create a linked epic or story to capture the deliverables discussed, connecting scheduling to project tracking."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Google Calendar and Jira to harijiPA",
+      "description": "Authorize both accounts in harijiPA's integration settings. harijiPA uses OAuth for Calendar and Jira's REST API to access the projects and calendars you specify."
+    },
+    {
+      "step": "Choose which projects and event types to sync",
+      "description": "Select the projects whose sprint dates and milestones should appear on the calendar. Configure which calendar to use for each project and how far in advance events should be created."
+    },
+    {
+      "step": "harijiPA creates and maintains calendar events automatically",
+      "description": "harijiPA monitors for sprint and milestone date changes and keeps the corresponding events in sync automatically. You can also ask harijiPA for a calendar view of any project's upcoming dates."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA sync a two-week sprint cycle to repeating Google Calendar events?",
+      "answer": "Yes. harijiPA can create recurring events that match your sprint cadence. When a sprint's actual dates deviate from the recurrence, harijiPA updates the specific instance without affecting the broader series."
+    },
+    {
+      "question": "Does harijiPA support Jira Software and Service Management?",
+      "answer": "harijiPA supports sprint and milestone syncing natively for the Software edition. SLA-based calendar events from the Service Management edition are also supported, creating calendar reminders for key SLA milestones."
+    },
+    {
+      "question": "Can I sync project dates to a shared team calendar instead of personal calendars?",
+      "answer": "Yes. You can configure harijiPA to write events sourced from the project to a shared calendar that the whole team has access to, providing a single team calendar that always reflects the current project timeline."
+    }
+  ]
+}

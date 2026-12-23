@@ -1,0 +1,69 @@
+{
+  "slug": "gmail-teams",
+  "toolA": "Gmail",
+  "toolASlug": "gmail",
+  "toolB": "Microsoft Teams",
+  "toolBSlug": "microsoft-teams",
+  "tagline": "Route important Gmail messages to Microsoft Teams channels automatically",
+  "metaTitle": "Gmail for Teams: Route Important Emails to Teams Channels",
+  "metaDescription": "Send client emails, system alerts, and a daily digest from Gmail to the Teams channels, filtered by urgency. harijiPA drafts replies too. See the setup steps.",
+  "keywords": [
+    "Gmail Microsoft Teams integration",
+    "email to Teams notification",
+    "Gmail Teams automation",
+    "forward email to Teams",
+    "connect Gmail and Microsoft Teams",
+    "Teams email alert workflow"
+  ],
+  "intro": "Organizations that use Google Workspace for email but Microsoft 365 for team collaboration face a constant bridging problem. Important emails arrive in Gmail while the team is active in Microsoft Teams. Colleagues who need to know about a client email, system alert, or vendor communication have to be individually forwarded threads, creating email overload and losing the collaborative context that channels provide.\n\nharijiPA closes that gap so that critical email communications surface automatically in the right channels. Client emails can post to a #clients channel. System alerts can go to #monitoring. Financial notifications can appear in a #finance channel. Your Teams workspace becomes informed by Gmail events in real time, and your team can discuss and respond there rather than jumping between platforms.\n\nThis integration is essential for organizations in hybrid technology environments — using Google Workspace for email but Microsoft 365 for Office apps and team collaboration — and for teams where different departments have standardized on different platforms.",
+  "useCases": [
+    {
+      "title": "Client email alerts to Teams channels",
+      "description": "When a priority client sends an email, harijiPA posts a formatted summary to the designated channel so the whole account team is immediately aware and can coordinate a response in Teams without waiting for someone to forward the email."
+    },
+    {
+      "title": "System and infrastructure alert routing",
+      "description": "Monitoring services that send email alerts can have those alerts forwarded by harijiPA to your #ops or #monitoring channel so your engineering team sees them immediately in the chat app they are already working in."
+    },
+    {
+      "title": "Daily email digest in Teams",
+      "description": "harijiPA posts a morning summary of your key unread messages directly to your personal chat so you can triage your inbox without opening it, seeing the most important emails summarized in the collaboration tool you start your day in."
+    },
+    {
+      "title": "Cross-platform reply drafting",
+      "description": "When your team discusses a client email in the channel and reaches a decision, you can ask harijiPA to draft the reply based on that conversation thread, composing the response with the agreed content and queuing it for your review in Gmail."
+    },
+    {
+      "title": "New lead and inquiry notifications",
+      "description": "Contact form submissions and sales inquiry emails that land in the inbox are routed by harijiPA to your sales channel with the prospect's details and inquiry summary so your sales team can immediately discuss and assign follow-up within the channel."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Gmail and Microsoft Teams to harijiPA",
+      "description": "Authenticate your email account and your Microsoft 365 organization in harijiPA. harijiPA uses Microsoft Graph API and webhooks to post to specific channels, and Google OAuth to read email."
+    },
+    {
+      "step": "Configure your routing and notification rules",
+      "description": "Specify which Gmail labels, senders, or email categories should trigger notifications, which channels each type should go to, and what format the messages should take—full email, summary, or custom template."
+    },
+    {
+      "step": "harijiPA relays qualifying emails automatically",
+      "description": "harijiPA monitors your inbox continuously and posts to channels as qualifying emails arrive. Your team stays informed without anyone manually relaying information between the two apps."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA post to Teams private channels as well as public ones?",
+      "answer": "Yes. It can post to any channel—public, private, or shared—where it has been granted permission. During setup, you specify which channels it should have access to, and it will only post where authorized."
+    },
+    {
+      "question": "Can harijiPA include email attachments in the notification?",
+      "answer": "It can reference attachments in the message and provide a link back to the original email thread. Uploading binary attachments directly is supported for common file types. For large files, harijiPA recommends linking to a shared Google Drive location instead."
+    },
+    {
+      "question": "Does harijiPA support conditional routing — for example, only posting emails above a certain urgency level?",
+      "answer": "Yes. harijiPA can assess email urgency using AI classification and only route emails that meet your defined threshold. This prevents your channels from being flooded with low-priority notifications."
+    }
+  ]
+}

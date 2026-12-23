@@ -1,0 +1,68 @@
+{
+  "slug": "hubspot-slack",
+  "toolA": "HubSpot",
+  "toolASlug": "hubspot",
+  "toolB": "Slack",
+  "toolBSlug": "slack",
+  "tagline": "Get HubSpot deal alerts in Slack and update CRM from chat",
+  "metaTitle": "HubSpot Slack Integration: Lead and Deal Alerts in Slack",
+  "metaDescription": "Get new lead and deal stage alerts in the Slack channels, celebrate closed-won deals, and update HubSpot from Slack. harijiPA routes it all. See the setup steps.",
+  "keywords": [
+    "HubSpot Slack integration",
+    "HubSpot Slack automation",
+    "deal alerts Slack",
+    "CRM Slack notifications",
+    "sales team Slack alerts"
+  ],
+  "intro": "Sales teams collaborate in Slack but their data lives in HubSpot. Important deal updates sit in the CRM where the team doesn't see them, and discussions about deals don't update the records. harijiPA connects the two so deal intelligence reaches where the team is working and CRM updates happen from conversations.",
+  "useCases": [
+    {
+      "title": "New lead alerts in Slack",
+      "description": "When a new lead enters HubSpot, harijiPA posts a structured notification to the sales channel with company, contact name, source, and lead score so reps can prioritize quickly."
+    },
+    {
+      "title": "Deal stage change notifications",
+      "description": "Every significant deal stage change triggers a notification to the relevant sales channel or account owner, keeping the team informed on pipeline movement."
+    },
+    {
+      "title": "Closed won celebrations",
+      "description": "When a deal is marked Closed Won, harijiPA posts a celebration to the team channel with deal value and the winning rep's name, recognizing the win publicly."
+    },
+    {
+      "title": "Update HubSpot from Slack",
+      "description": "Sales reps can ask harijiPA in Slack to log a call, update a deal stage, or add a note to a contact record without switching apps, reducing the CRM data entry friction."
+    },
+    {
+      "title": "Daily sales pipeline digest",
+      "description": "harijiPA posts a morning sales pipeline summary to the leadership channel with deals closing this week, new leads this week, and pipeline by stage."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect HubSpot and Slack to harijiPA",
+      "description": "Authorize harijiPA with your HubSpot portal and Slack workspace. Configure which channels receive which notifications."
+    },
+    {
+      "step": "Configure deal and lead rules",
+      "description": "Set notification thresholds: which deal values trigger channel-wide alerts, which stage changes notify the rep only, and what the daily digest includes."
+    },
+    {
+      "step": "Keep your team selling",
+      "description": "harijiPA handles the information flow so your team spends less time checking the CRM and more time on customer conversations."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can individual sales reps configure their own HubSpot alerts in Slack?",
+      "answer": "Yes. Each rep can configure personal alert preferences for their own deals and contacts in addition to the team-wide notifications configured by the sales manager."
+    },
+    {
+      "question": "How detailed are the CRM updates harijiPA can make from chat?",
+      "answer": "harijiPA can update deal stage, deal value, close date, add notes, log calls and meetings, update contact properties, and add tasks from chat. Most common CRM updates are supported without opening the CRM."
+    },
+    {
+      "question": "Can harijiPA post to different channels for different deal sizes or territories?",
+      "answer": "Yes. You can configure routing rules so enterprise deals notify the enterprise sales channel, SMB deals notify the SMB channel, and deal alerts route by geography or product line."
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "slug": "gemini",
+  "name": "Gemini",
+  "domain": "gemini.google.com",
+  "tagline": "Google's AI assistant",
+  "description": "Gemini integrates with Google Workspace but remains reactive. harijiPA proactively manages your entire digital workflow across your tools, not just Google products.",
+  "metaTitle": "Gemini vs harijiPA: Google's AI or a Proactive Assistant",
+  "metaDescription": "Gemini answers when you ask inside Google apps. harijiPA acts first: it triages Gmail, manages tasks, and runs workflows. Compare pricing.",
+  "keywords": [
+    "harijiPA vs Gemini",
+    "Google AI comparison",
+    "AI assistant comparison",
+    "Gemini vs harijiPA"
+  ],
+  "intro": "Google Gemini brings AI capabilities into Gmail, Docs, Sheets, and more. It makes Google Workspace smarter with AI-powered suggestions, summaries, and content generation. But Gemini fundamentally enhances existing Workspace apps rather than orchestrating your entire workflow. harijiPA connects all your tools, not just Google's, and acts proactively on your behalf.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive productivity OS that manages your entire digital workflow autonomously",
+      "competitor": "AI layer that enhances Google Workspace products with AI capabilities"
+    },
+    {
+      "feature": "Scope",
+      "gaia": "Deep integrations across all productivity tools (not just Google)",
+      "competitor": "Primarily Google Workspace (Gmail, Docs, Sheets, Slides, Meet)"
+    },
+    {
+      "feature": "Proactive behavior",
+      "gaia": "Monitors and acts on your behalf 24/7 without being asked",
+      "competitor": "Provides suggestions and summaries when you interact with it"
+    },
+    {
+      "feature": "Workflow automation",
+      "gaia": "Multi-step workflows with triggers, cross-tool orchestration, and autonomous execution",
+      "competitor": "No workflow automation; AI assistance within individual apps"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Graph-based memory connecting all your work across tools and time",
+      "competitor": "Context within individual Google products, limited cross-app memory"
+    },
+    {
+      "feature": "Task management",
+      "gaia": "AI-powered todos with automatic creation, prioritization, and execution",
+      "competitor": "Basic integration with Google Tasks, no autonomous management"
+    },
+    {
+      "feature": "Third-party tools",
+      "gaia": "Slack, GitHub, Linear, Notion, Todoist, Asana, ClickUp, Trello, and more",
+      "competitor": "Limited to Google ecosystem and select extensions"
+    },
+    {
+      "feature": "Source code availability",
+      "gaia": "Open source (MIT) and self-hostable",
+      "competitor": "Proprietary Google product"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Works across all your tools, not limited to Google",
+    "Proactive automation that acts before you ask",
+    "Multi-step workflow automation with triggers",
+    "open source with self-hosting for complete privacy",
+    "Graph-based memory that learns your work patterns"
+  ],
+  "competitorAdvantages": [
+    "Deep native integration with Google Workspace",
+    "Multimodal capabilities (image, video, audio understanding)",
+    "Larger context window for document processing",
+    "Google Search integration for real-time information",
+    "Smooth experience within Google products"
+  ],
+  "verdict": "Choose Gemini if your work lives primarily in Google Workspace and you want AI-enhanced productivity within those tools. Choose harijiPA if you use tools beyond Google and want a proactive AI assistant that orchestrates your entire digital workflow autonomously.",
+  "faqs": [
+    {
+      "question": "Does harijiPA work with Google services like Gemini does?",
+      "answer": "Yes. harijiPA integrates with Gmail and Google Calendar, Docs, Sheets, Tasks, and Meet. Additionally, harijiPA connects with non-Google tools like Slack, Notion, GitHub, and Linear that Gemini cannot access."
+    },
+    {
+      "question": "How does harijiPA's pricing compare to Gemini's free tier?",
+      "answer": "Gemini has a free tier with paid Google One AI Premium for advanced features. Hosted harijiPA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for personal or commercial use (plus your own model API costs) for total data control."
+    }
+  ],
+  "relatedPersonas": [
+    "software-developers",
+    "startup-founders"
+  ]
+}

@@ -1,0 +1,85 @@
+"""Built-in subagents that are not OAuth integrations.
+
+Intentionally NOT in OAUTH_INTEGRATIONS so they don't leak into the
+marketplace, public integrations API, vector indexing, Composio toolkit
+map, OAuth status checks, trigger search, or workflow generation. Lookups
+go through agents/core/subagents/registry.py, which combines these with
+OAuth-derived subagents into one canonical view. The provider field assumes
+no future OAuth integration claims the same string — pick a unique value.
+"""
+
+from typing import Final
+
+from app.agents.prompts.subagent_prompts import (
+    DOCGEN_AGENT_SYSTEM_PROMPT,
+    GAIA_AGENT_SYSTEM_PROMPT,
+)
+from app.models.mcp_config import SubAgentConfig
+from app.models.subagent_models import Subagent
+
+BUILTIN_SUBAGENTS: Final[tuple[Subagent, ...]] = (
+    Subagent(
+        id="docgen",
+        name="Document Generator",
+        provider="docgen",
+        managed_by="internal",
+        config=SubAgentConfig(
+            has_subagent=True,
+            agent_name="docgen_agent",
+            tool_space="docgen",
+            domain="creating downloadable documents (PDF, Word/docx, PowerPoint/pptx, Excel/xlsx, and CSV) from a request and its source data",
+            capabilities=(
+                "writing document source in the sandbox and compiling it with "
+                "the right toolchain (Typst/tectonic for PDF, docx-js, pptxgenjs, "
+                "openpyxl), driven by the create-pdf / create-docx / create-pptx / "
+                "create-spreadsheet skills, then delivering the finished file"
+            ),
+            use_cases=(
+                "any request to produce or export a document file, e.g. 'make a PDF "
+                "report', 'export this as a Word doc', 'build a slide deck', "
+                "'create a spreadsheet', 'generate an invoice'. Use this whenever "
+                "the deliverable is a downloadable file rather than a chat answer. "
+                "Do NOT use it for editing third-party docs in connected apps "
+                "(Google Docs/Sheets); those belong to their integration subagents."
+            ),
+            system_prompt=DOCGEN_AGENT_SYSTEM_PROMPT,
+            use_direct_tools=True,
+            disable_retrieve_tools=True,
+            include_finish_task=True,
+        ),
+    ),
+    Subagent(
+        id="gaia_knowledge_guide",
+        name="harijiPA Knowledge Guide",
+        provider="gaia_knowledge_guide",
+        managed_by="internal",
+        config=SubAgentConfig(
+            has_subagent=True,
+            agent_name="gaia_knowledge_guide_agent",
+            tool_space="gaia_knowledge_guide",
+            domain="any question about harijiPA itself: the product, company, agent system, pricing, architecture, philosophy, or anything else",
+            capabilities=(
+                "exploring harijiPA's own documentation to answer any question "
+                "about harijiPA, grounding every claim in fetched content rather "
+                "than training-data knowledge"
+            ),
+            use_cases=(
+                "any meta question about harijiPA the product: what it is, "
+                "what it does, what it supports, how it works, why it was "
+                "built, who built it, what it costs, how it compares to "
+                "alternatives, what it does NOT do, troubleshooting, "
+                "onboarding, account questions. Use this whenever the user "
+                "asks ABOUT harijiPA. Do NOT use this for action requests "
+                "(send email, schedule, build a workflow); those belong "
+                "to other subagents. Never use it to decide whether an app "
+                "can be connected: find_integrations and connect_integration "
+                "answer that."
+            ),
+            system_prompt=GAIA_AGENT_SYSTEM_PROMPT,
+            use_direct_tools=True,
+            disable_retrieve_tools=True,
+            auto_bind_tools=["fetch_webpages"],
+            include_finish_task=False,
+        ),
+    ),
+)

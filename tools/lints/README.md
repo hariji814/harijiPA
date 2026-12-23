@@ -1,0 +1,779 @@
+# Custom Python lints (`tools/lints/`)
+
+Mechanical enforcement of the `apps/api/CLAUDE.md` rules that ruff has no rule
+for. Plain-Python AST checkers, stdlib only, one file per rule plus a shared
+runner. They run in the `static-python` CI job and the api pre-commit config.
+
+```bash
+# Run against the API app tree (exits non-zero on any violation or crashed rule).
+# Needs Python 3.12+ (the version CI runs) and refuses to start on anything
+# older — the rules parse app sources with the running interpreter's `ast`, so
+# an older python crashes rules on syntax it cannot parse:
+uv run --project apps/api python tools/lints/run.py apps/api/app apps/api/tests
+
+# Unit tests:
+uv run --project apps/api pytest tools/lints/test_lints.py -q
+```
+
+Each failure prints the rule, why it exists, the offending `file:line`, the exact
+remediation, and a link back to the relevant section here.
+
+## Ratchet allowlists
+
+Every rule carries an `ALLOWLIST` of the offenders that predate it, checked into
+the rule file with a per-entry reason. The list is a **ratchet**: remove an
+entry when you fix its target; never add one. A new violation cannot be
+allowlisted away — it must be fixed, which is the point. CI enforces it:
+`scripts/ci/baselines.py growth` (the `baseline-growth` check) fails an
+allowlist that gains an entry or a raised count, and the `*_baseline.txt`
+files below that gain a line.
+
+---
+
+## route-contract
+
+**Rule:** every handler in `app/api/v1/endpoints/` decorated with
+`@router.<method>` must call `log.set(...)`.
+
+**Why:** the 3-step route contract (`apps/api/CLAUDE.md` → "FastAPI — Route
+Handlers") opens with `log.set()` carrying the user/operation/IDs known at
+entry. A handler that never calls it emits a request with no wide-event context,
+so the request is invisible to the per-request Loki/Grafana queries.
+
+**Fix:** add `log.set(...)` at the top of the handler with what is known at
+entry. This lint only checks step 1 (that `log.set` is called at all) — the full
+contract (delegate to a service, `log.set` the result, return `JSONResponse`)
+still lives in the prose.
+
+**Allowlist** groups the grandfathered handlers by reason: infra endpoints
+(health, favicon), pre-auth OAuth flows (no user at entry), deprecated
+endpoints, and operational handlers that are fixable follow-ups.
+
+---
+
+## no-service-classes
+
+**Rule:** a class named `*Service` under `app/services/` must not have instance
+methods (methods taking `self`).
+
+**Why:** services are async module-level functions (`apps/api/CLAUDE.md` →
+"Service Layer"). A `*Service` class with instance state is a hidden singleton
+with injected dependencies — the anti-pattern the rule guards against.
+
+**Fix:** convert the class to module-level async functions, or — if grouping is
+genuinely wanted — make every method `@staticmethod` (no `self`).
+
+**Scope:** deliberately the `*Service` naming convention. Connection pools,
+registries, watchers, stores and SDK-client wrappers legitimately hold state and
+are not named `*Service`, so they are out of scope. Classes whose base is a
+data/enum/exception/protocol/ABC type are skipped (a `*Service` ABC is a
+polymorphic base, not a stateful service).
+
+---
+
+## wide-events-logging
+
+**Rule:** modules under `app/` must not `import logging` / `from logging import`
+or import `loguru` directly.
+
+**Why:** structured logging goes through `from shared.py.wide_events import log`
+(`apps/api/CLAUDE.md` → Code Style). That wrapper emits one context-rich
+canonical event per request; stdlib logging or bare loguru bypasses it, so those
+lines never join the wide event and are invisible to per-request queries.
+
+**Fix:** replace with `from shared.py.wide_events import log` and use
+`log.set()` / `log.info()` / `log.error()`.
+
+**Allowlist:** `app/config/sentry.py` alone — it installs the loguru → Sentry
+sink and must touch loguru directly. Relative imports (`from .logging import
+...`, a local module) are not flagged.
+
+### Reserved wide-event keys
+
+**Rule:** `log.set(...)` / `log.set_ns(...)` / `log.bind(...)` must not write a
+key named `time`, `level`, `message`, `logger`, `module`, `line`, or `worker`
+(the JSON line's core keys — `_CORE_KEYS` in `libs/shared/py/logging.py`).
+
+**Why:** the JSON sink guarantees core keys always win: a colliding extra field
+is re-emitted as `ctx_<key>` instead of corrupting the line's real
+level/message. So a reserved key never lands where the caller expects — this
+catches the mistake at commit instead of at query time. Applies to the facade
+whatever it is imported as (`log`, or an alias like `wide_log`); the sentry.py
+import allowlist does not exempt it.
+
+Only setters whose keywords land at the JSON **top level** are checked.
+`set_ns` merges its keywords *under* the namespace (so sub-keys can safely be
+named `level`, `worker`, …) — for it, only the namespace argument itself is a
+top-level write and the only collision candidate.
+
+**Fix:** rename the field to a domain-specific name (e.g. `job_level`,
+`source_module`).
+
+### Constant log messages
+
+**Rule:** the message passed to `log.debug` / `log.info` / `log.warning` /
+`log.error` / `log.exception` / `log.critical` must be a constant string. The one
+interpolation allowed is a leading `{LogTag.X}` prefix — anything else in the
+f-string (`{e}`, `{user_id}`, `{len(items)}`) is a violation.
+
+**Why:** a wide-event message is an identifier, not a sentence. Grouping,
+alerting and every Loki query key off the literal string, so
+`f"upload failed for {user_id}"` shards one event into as many distinct messages
+as there are users, and the interpolated value lands in prose where nothing can
+query, filter or aggregate it. Applies to the facade whatever it is imported as
+(`log`, or an alias like `wide_log`).
+
+**Fix:** keep the message constant and move the data to structured kwargs —
+`log.error(f"{LogTag.X} upload failed", error_type=type(e).__name__, user_id=user_id)`.
+Exception logs carry `error_type=`; add the ids already in scope. Never pass
+secrets or raw user content (tokens, message bodies, email addresses) as a field
+— log a count, a length, or a type instead.
+
+---
+
+## repository-boundaries
+
+**Rule:** the repository layer is the only path to MongoDB. Six checks:
+
+1. `app.db.mongodb.collections` is imported only inside `app/db/repositories/`
+   and `app/db/mongodb/`.
+2. `bson` / `ObjectId` is imported only inside `app/db/`.
+3. Public methods of classes in `app/db/repositories/` are fully annotated with
+   no `Any` / `dict[str, Any]`. Underscore-prefixed methods are exempt.
+4. The entity-cache helpers (`get_cache` / `set_cache` / `delete_cache` /
+   `delete_cache_by_pattern` / `get_and_delete_cache`) are imported only inside
+   `app/db/` (the repository `CachePolicy`) and `app/decorators/` (the
+   `@Cacheable` / `@CacheInvalidator` machinery). The raw `redis_cache` client
+   (locks / rate-limits) is not banned.
+5. The Mongo client — `app.db.mongodb.mongodb` (`MongoDB` / `init_mongodb`) and
+   any `.get_collection(...)` call — stays inside `app/db/` and `app/scripts/`.
+   Check 1 alone misses a service that is handed a `MongoDB` and builds its own
+   collection handle: it never imports `collections`.
+6. `pymongo` / `motor` is imported only inside `app/db/` (and `app/scripts/`).
+   A repository call raises `RepositoryError` / `AlreadyExistsError` from
+   `app/db/repositories/errors.py`; the base translates the driver's errors.
+
+**Why:** services reach Mongo through typed domain repositories
+(`app/db/repositories/CLAUDE.md`). Raw collection handles, `ObjectId`, Mongo
+filters, and dict-shaped documents must not cross that boundary — that is what
+keeps ids `str` above the layer, invalidation automatic, and every returned value
+a typed model. mypy strictness cannot catch all of this (a strict module can
+still hand a `dict[str, Any]` outward), so the boundary is held mechanically here.
+
+**Fix:** call the domain repository (`todo_repository.get(...)`) instead of the
+collection; keep `ObjectId` conversion inside the repository; catch the
+repository's error types, never `PyMongoError` / `DuplicateKeyError`; annotate public
+repository methods with the domain's typed models.
+
+**Allowlist:** checks 1, 2 and 4 each carry a ratchet `ALLOWLIST` of the call
+sites that predate the repository layer (grouped by reason). Entries are removed
+as each remaining reader migrates — never added; a new violation must be fixed,
+not allowlisted. Check 4's allowlist is the legitimate NON-entity caches
+(aggregate rollups, tokens, external-data / derived-display caches) — the ban is
+only on hand-caching a repository-managed *entity* behind the repo's back. Check 3
+has no allowlist (the layer is new — it starts clean). Check 5's allowlist
+is not debt: `CLIENT_IMPORT_ALLOWLIST` names the startup caller that opens the
+connection. A Mongo call site is never added to it.
+
+---
+
+## comms-graph-owner
+
+**Rule:** outside `app/services/conversation/comms_runner.py` (the owner: the
+conversation runtime's comms runner, which the step drives) and
+`app/agents/core/graph_builder/` (which builds and registers the graph but runs
+no conversation on it), a module under `app/` must not:
+
+1. name the comms graph: `GraphName.COMMS`, or the string `"comms_agent"` passed
+   to `GraphManager.get_graph` / `providers.get` / `providers.aget`;
+2. call a comms graph constructor (`COMMS_ENTRY_FUNCTIONS`: `build_comms_graph`,
+   `build_comms_agent`);
+3. in a module that does either, call `astream` / `ainvoke` / `aget_state` /
+   `aupdate_state` or their siblings (`GRAPH_THREAD_METHODS`).
+
+**Why:** the comms graph checkpoints each conversation on a thread whose id is
+the conversation id. Two pieces of code running or writing that thread at once
+fork it, and one side's messages vanish from the model's memory. The runner is
+the one owner, and only the step starts it; this rule stops a second writer
+appearing.
+
+**Fix:** run or write the conversation through the comms runner, driven by the
+conversation step. Executor and subagent threads (prefixed thread ids,
+`GraphName.EXECUTOR`) are not in scope.
+
+**Limitation:** check 3 is syntactic, not data flow: a graph handed to a module
+that names neither the symbol nor a constructor is not seen.
+
+---
+
+## ignore-whys
+
+Not an AST rule — a config check on the root ``pyproject.toml``:
+
+```bash
+python3 tools/lints/check_ignore_whys.py
+```
+
+**Rule:** every escape hatch in the root config must carry a why-comment —
+trailing on the entry's line, or in a comment block directly above it:
+
+| source | an escape hatch is |
+| --- | --- |
+| ``[tool.ruff.lint] ignore`` | a rule switched off everywhere |
+| ``[tool.ruff.lint.per-file-ignores]`` | a rule switched off for a path glob |
+| ``[[tool.mypy.overrides]]`` | a per-module setting that *weakens* checking (rationale goes above the block header) |
+
+Adjacency is strict: a distant group comment does not cover a newly appended
+entry. One rationale may still document a short run of siblings by sitting
+directly above the first — but each entry must be able to point at its why.
+
+**Why this replaced the old set-ratchet:** a baseline that blocks additions
+cannot tell a load-bearing exemption from stale debt, and the stock never gets
+re-litigated. An escape hatch WITH a stated why is a decision; one WITHOUT is a
+hole. If you cannot state the reason in one sentence, fix the code instead of
+exempting it.
+
+---
+
+## suppression-hygiene
+
+Not an AST rule — a stateless scan of every source file:
+
+```bash
+python3 tools/lints/check_suppressions.py            # whole tree
+python3 tools/lints/check_suppressions.py app/foo.py # scoped
+```
+
+**Rule:** an inline suppression may only exist at the offending line, WITH a
+written reason on that same line:
+
+```python
+builder = create_agent(**kwargs)  # type: ignore[arg-type]  # langgraph ships no stubs
+result = run(cmd)  # noqa: S603 -- operator-supplied command is the feature
+```
+
+```ts
+const x: any = load(); // biome-ignore lint/suspicious/noExplicitAny: gallery-only demo
+```
+
+A `biome-ignore` names the one rule it silences (`lint/<group>/<rule>`); a
+blanket `biome-ignore lint:` or `lint/<group>:` fails, because it hides every
+rule in reach, not the one that fired.
+
+The reason states the ROOT CAUSE (upstream typing gap, framework contract,
+deliberate choice). Another tool directive (``NOSONAR …``) is not a reason.
+The bar is presence; review judges quality.
+
+**There is no baseline and no memory.** Two stateless properties hold the line:
+
+1. HERE — a suppression without a why fails at its exact line.
+2. The compilers hunt staleness: mypy's ``warn_unused_ignores`` flags dead
+   ``# type: ignore``, ruff's RUF100 flags dead ``# noqa``, and biome emits
+   ``suppressions/unused`` for dead ``// biome-ignore`` (gated in CI). A
+   suppression that no longer masks anything breaks the build on its own —
+   strictly stronger than any growth ratchet, because nothing can rot silently.
+
+This replaces the old count-baseline (``config/suppressions-baseline.json``,
+deleted): counting suppressions was always a proxy for "every suppression is
+justified" — now the real invariant is enforced directly.
+
+### Staleness watchdog (per-file entries)
+
+Inline noqas clean themselves up via RUF100; config exemptions cannot. The
+suppression-hygiene lane therefore also runs:
+
+```bash
+python3 tools/lints/check_ignore_staleness.py
+```
+
+which re-runs every concrete `per-file-ignores` entry's rule against its file
+with only that entry stripped from a temp copy of the config — every other
+setting stays exactly as configured — and fails when an entry masks nothing
+anymore: delete it. Pattern globs are skipped: they are category policy, not
+per-file debt.
+
+---
+
+## plr-complexity-ratchet
+
+Not an AST rule — runs its own `ruff` invocation, so it's a standalone
+script/hook rather than something through `run.py`:
+
+```bash
+python3 tools/lints/check_plr_complexity.py           # check
+python3 tools/lints/check_plr_complexity.py --update  # record the current baseline
+```
+
+**Rule:** ruff's `PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` (too many returns /
+branches / arguments / statements) are enforced everywhere, but the debt that
+existed when they were switched on is grandfathered per file in
+`tools/lints/plr_complexity_baseline.txt` — **until a PR touches that file**.
+A genuinely new violation (a new file, or a rule an existing file didn't
+already have) is never grandfathered, touched or not.
+
+This is deliberately *not* a plain `[tool.ruff.lint.per-file-ignores]` entry:
+that silences a rule for the whole file forever, with no way to notice a PR
+making an already-flagged function worse. `PLR0911/0912/0913/0915` sit in
+`[tool.ruff.lint] ignore` only so the main ruff lane doesn't double-report a
+debt this script already owns — they are not actually off.
+
+**Why:** the debt was too large (240 violations across 180 files) to fix in
+one pass, but a static exemption never shrinks on its own. Tying the
+exemption to "has this PR touched the file" turns each PR that happens to
+edit a grandfathered file into the moment its debt gets paid down, without
+blocking unrelated work everywhere else.
+
+**One waiver — `@tool` and `PLR0913` only:** a function decorated with
+LangChain's `@tool` (bare, called, or attribute form) is exempt from the
+argument-count rule. A tool's parameters are the JSON schema the model sees, so
+the argument list is the tool's contract, not accidental complexity — collapsing
+it into nested objects to satisfy a linter would change what the LLM is asked to
+emit. The waiver is per function and per rule: `PLR0911`/`0912`/`0915` still
+apply to a `@tool` body, and an undecorated function in the same file gets no
+cover from it. Implemented by inspecting the flagged function's decorators in
+`check_plr_complexity.py::_is_exempt` — not by a ruff or pyproject exclusion,
+which would silence the rule for whole files.
+
+**Fix:** if the violation is new, simplify the function (or, only on the
+founder's explicit approval, add it to the baseline with `--update` and write
+`# growth approved by <login> on YYYY-MM-DD: <reason>` above the new line —
+`scripts/ci/baselines.py growth` fails a baseline that grows without one). If it's grandfathered but your PR touches that file, fix the
+violation now and delete its line from the baseline.
+
+**Scope:** on a PR, "touched" is the same `scripts/ci/changes.sh files py`
+diff every other lane uses. On a push/full scan (no PR base ref), there is no
+notion of "touched" — grandfathered violations stay quiet, same as before.
+
+**Deferral:** a baseline line may carry a third tab-separated field,
+`deferred-until=YYYY-MM-DD; <reason>`. While the date is in the future a
+touched file's known violation emits a `::warning` annotation naming the
+deferral instead of failing; once the date has passed it fails with
+"deferral expired — fix or renew with a reason". The reason is reviewed like
+any other diff, and `--update` preserves the field.
+
+---
+
+## mypy-tests-ratchet
+
+A touch-to-fix ratchet like `plr-complexity-ratchet`, sharing its mechanics
+(`_ratchet.py`) and its baseline format:
+
+```bash
+python3 tools/lints/check_mypy_tests.py           # check
+python3 tools/lints/check_mypy_tests.py --update  # record the current baseline
+```
+
+**Rule:** `mypy apps/api/tests` (the `api:type-check` environment and flags,
+under the root config's loose `tests.*` override) reports no error the
+baseline `tools/lints/mypy_tests_baseline.txt` does not already list per
+(file, error code), and none in a file the PR touches.
+
+**Why:** `api:type-check` covers `apps/api/app` only, so a test calling a
+renamed function, a removed attribute or a wrong signature type-checked clean
+and failed (or silently passed against a mock) at runtime. The existing debt
+was too large to fix in one pass; touching a file is when its debt gets paid.
+
+**Fix:** type the fixture, mock or call properly. If the file is
+grandfathered and your PR touches it, fix its listed errors and delete their
+lines from the baseline. Deferrals work exactly as in `plr-complexity-ratchet`.
+
+---
+
+## typed-boundaries
+
+A touch-to-fix ratchet like `plr-complexity-ratchet`, sharing its mechanics
+(`_ratchet.py`) and its baseline format:
+
+```bash
+python3 tools/lints/check_typed_boundaries.py           # check
+python3 tools/lints/check_typed_boundaries.py --update  # record the current baseline
+python3 tools/lints/check_typed_boundaries.py --count   # the debt, per rule and directory
+```
+
+**Rule:** under `apps/api/app/`, (TB001) no parameter or return annotated
+`Any`, `dict`, or `dict[str, Any]` — anything whose keys a reader must guess —
+and (TB002) no `value.get("key")` / `value["key"]` read. Reads on a map keyed
+by a *protocol* rather than a shape (`os.environ`, `request.headers`,
+`query_params`, `path_params`, `cookies`) are fine; `Literal["…"]` is a type,
+not a read; a `.get(...)` call used as a decorator (`@router.get("/path")`) is
+a registration, not a read. A read on a name annotated with a TypedDict
+(a parameter or annotated assignment in the same function or module) is a
+declared shape that mypy key-checks — Type Safety item 6 — so it is exempt too:
+TypedDicts are discovered from `class X(TypedDict)` across the scan, and the
+library ones (`ToolCall`, `RunnableConfig`) are named in `EXTERNAL_TYPEDDICTS`.
+A TypeVar bound to a TypedDict (`T = TypeVar("T", bound=SomeTypedDict)`) counts
+as one within the module that declares it: mypy key-checks a read through it
+against the bound.
+The check is syntactic: a TypedDict reached through an attribute chain or an
+unannotated loop variable is still flagged — bind it to an annotated local.
+
+**Why:** a string key is a guess about a shape that nothing checks: a typo
+compiles, a renamed field compiles, a key the producer never sets compiles and
+surfaces as a `None` three layers away. Every one of the contract bugs this
+rule postdates — `improvedPrompt` vs `improved_prompt`, `total_count` never
+sent, a `status` no endpoint emitted, `error_code` vs `code` — was a string
+key nobody could type-check. The shape belongs in a model at the boundary
+(repository, provider client, request body), read once by string there and by
+attribute everywhere else; mypy then owns every read.
+
+**Fix:** declare the shape — a Pydantic model for anything that crosses a
+validation boundary (a document, a provider payload, a request) or a
+`TypedDict`/dataclass for an in-process record — and read its attribute. The
+`BOUNDARY_MODULES` map in the script names the few files that *are* the
+boundary (the Mongo base repository, the vendored library patches); string
+keys are the point there and nowhere else. A new entry there needs a reason
+and a review, not a convenience.
+
+**Baseline** `tools/lints/typed_boundaries_baseline.txt`, one line per
+(file, rule): a listed file only stays quiet while untouched; the PR that
+touches it fixes its violations and deletes the line. Deferrals work as for the
+PLR ratchet.
+## import-cost
+
+Not an AST rule — it imports the real modules in fresh subprocesses under
+`python -X importtime`, so it is a standalone script/hook rather than
+something through `run.py`:
+
+```bash
+python3 tools/lints/check_import_cost.py            # check (exits 1 over budget)
+python3 tools/lints/check_import_cost.py --report   # every module's cost, gates nothing
+```
+
+**Rule:** every git-tracked module under `apps/api/app/{constants,config,utils,models}`
+must import, ON ITS OWN, inside `MODULE_BUDGET_MS`; the three entry points
+(`tests.conftest`, `app.main`, `app.worker`) have their own budgets in
+`ENTRY_BUDGET_MS`. "On its own" is literal: each module is imported alone in
+a fresh subprocess, so its cost is its own body plus everything it is the
+first to import — which is what `-X importtime` reports as the cumulative
+column for the root of a lone import.
+
+**Why:** a base-layer module is imported by everything above it, so its cost
+is paid by every test session, every worker boot and every CLI start.
+`import app.constants.llm` measured 1.6 s and pulled transformers,
+langchain_core and langsmith; a constants module must be a leaf. Plugin
+autoload and this import graph together were 3.2 s and 2.8 s of a 7.4 s
+pytest run that executed 0.24 s of test.
+
+**No list, no baseline.** Nothing here names a package. Which modules are
+measured is discovered from `git ls-files`, so a new file is covered the
+moment it is committed; how expensive a package is, is measured rather than
+asserted. Where a heavy package may be imported FROM is a separate question
+and belongs in `[tool.importlinter]`'s layers contract, not in a list here.
+
+**Fix:** the failure prints the most expensive path out of the module —
+`app.utils.chat_utils -> app.agents.llm.chatbot (6487 ms) -> ...`. Cut the
+first edge. A base-layer module must not reach up into a layer above it, and
+a type-only import is still a runtime import in this repo (no
+`TYPE_CHECKING`), so move the shared type down rather than importing the
+heavy module to name it.
+
+**Noise:** the box runs the test and mutation lanes on the same cores, so a
+single slow read is a coin flip. One sweep decides the common case; only a
+module that blew its budget is re-measured (`CONFIRM_RUNS`), and the cheapest
+reading wins. Re-running the whole sweep three times costs six minutes to
+change no answer.
+
+**Status (2026-09-17):** the CI step runs with `--report` and gates nothing.
+Measured on the home box, every module under `app/utils` and `app/models`
+costs 6-15 s alone, because those layers import upward
+(`app.utils.chat_utils` -> `app.agents.llm.chatbot`). Gating today would red
+~200 modules on a PR that caused none of them. Drop `--report` from the
+`ci:import-cost` target in `tools/ci/project.json` once the layering is fixed —
+that is the whole change.
+
+---
+
+## no-silent-fallback
+
+**Rule:** a broad `except` (`Exception` / `BaseException` / bare) may not both stay
+silent *and* hand back a falsy stand-in — `None`, `False`, `0`, `""`, `[]`, `{}`,
+or falling out of the handler.
+
+**Why:** it makes a total failure indistinguishable from a real empty result at
+every call site. This has shipped here more than once: notification search
+returned an empty list when the backend was down and rendered as an empty inbox,
+and a swallowed `AttributeError` did the same thing one layer below it. The
+caller has no way to tell "nothing matched" from "the query never ran".
+
+**Scope** is deliberately narrower than ruff's `BLE001` (1001 findings, mostly
+benign top-level safety nets). Three things must all be true to be reported: the
+except is broad, nothing in the handler logs or re-raises, and it substitutes a
+falsy value. A handler that logs is fine. A handler that re-raises is fine. A
+handler that returns a real value is fine.
+
+**Fix:** log why it failed before returning the fallback, or let the exception
+propagate. If the empty value genuinely *is* the right answer, catch the specific
+exception that means that — `except ValueError` is a decision; `except Exception`
+is a blanket.
+
+**Allowlist:** keyed `<path>::<enclosing function>`, so an unrelated edit above a
+handler does not shift it and fire a false alarm. It grandfathers ten probe/parse
+sites that predate the rule. Like the `no-service-classes` allowlist it is a
+ratchet — remove an entry when the site is fixed, never add one.
+
+---
+
+## tool-dump-boundary
+
+**Rule:** every `model_dump()` call under `app/agents/tools/` must pass
+`mode="json"` literally. A bare call (or any other mode, or `**kwargs`) is
+reported.
+
+**Why:** Pydantic's two dump modes have opposite contracts — python mode keeps
+native `datetime` objects, JSON mode produces ISO strings — and they differ by
+three invisible characters at the call site. Inside the tools tree every dump
+crosses into model/SSE text, where python-mode output either crashes stdlib
+`json.dumps` (`TypeError: Object of type datetime is not JSON serializable`) or
+silently degrades to Python reprs. Issue #917 shipped exactly this:
+`search_reminders_tool` returned its serialization error on every call for
+months because one tool used a bare dump while the rest of the tree used
+`mode="json"`; the unit tests mocked `model_dump()` with plain strings and never
+saw it.
+
+**Scope** is deliberately the tools tree only. Service- and repository-layer
+dumps legitimately stay in python mode: those dicts persist to MongoDB as BSON
+dates, which the scheduler's `$lte` recovery scans match on — converting them to
+ISO strings would break scheduling silently.
+
+**Fix:** pass `mode="json"`. If a dump under `tools/` genuinely feeds a
+Mongo write rather than the model/stream boundary, that logic belongs in the
+service/repository layer anyway (see `repository-boundaries`).
+
+**Allowlist:** keyed `<path>::<enclosing function>` with an **audited call
+count**, grandfathering thirteen sites whose models the #917 audit verified are
+string-only (`ImageData`, `SearchResultItem`/`WebSearchResult`, the calendar
+wire models, `TodoLabelCount`) — both dump modes produce identical output
+there. The count is the ratchet, not just the entry: a *new* bare dump added to
+an allowlisted function pushes its count past the audited number and is
+reported, so a historical exemption can never absorb new code. An entry comes
+out when its model gains a datetime field and the calls take `mode="json"`;
+never raise a count.
+
+---
+
+## docstring-content
+
+**Rule:** a docstring states the contract. Ruff's `D`/`DOC` rules (in
+`pyproject.toml`) check its shape; this rule checks what is inside:
+
+| Code | Reported when |
+| --- | --- |
+| DS1 | longer than 6 lines (function), 12 (class), 15 (module) |
+| DS2 | any backtick |
+| DS3 | RST/Sphinx markup — ` ``x`` `, `:param`, `:returns:`, `:raises:`, `.. note::`, `>>>` |
+| DS4 | a `test_*` function/method docstring longer than one line |
+| DS5 | a summary that only restates the function name |
+| DS6 | an `Args:` entry that only restates the argument name |
+| DS7 | a type written inside an `Args:` entry |
+| DS8 | an `Examples:` section |
+
+**Why:** a docstring is read by every caller, so every line of narrative in it
+is paid for many times over. The patterns above are what 900+ docstrings in
+`app/` had accumulated: pasted PR descriptions, RST markup nothing renders,
+`user_id: The user ID.`, and example blocks that rot the moment a signature
+changes. The *why* of a change belongs in its PR; the code is the example.
+
+**Scope:** `app/` and `tests/` (this rule opts into the test tree via
+`INCLUDES_TESTS`). DS4 applies to `test_*` functions/methods only — a test
+module or test class docstring is graded by the ordinary DS1 caps (15/12)
+instead, since the test *name* is what DS4's "the name is the doc" reasoning
+is about; a module has no name to carry that.
+
+Docstrings that are runtime data are never checked, from two sources that
+never drift against each other:
+
+- **The ONE source of truth for "this whole file is runtime data"** is root
+  `pyproject.toml`'s own `[tool.ruff.lint.per-file-ignores]` — any glob whose
+  ignore list already contains `"D"` (route handlers feeding OpenAPI,
+  `@tool` bodies, pydantic models/schemas, argparse `--help` scripts, …)
+  exempts the whole file here too, parsed straight from that table rather
+  than a second hardcoded path list. The repo root is auto-detected by
+  walking up from the scanned files to the nearest `pyproject.toml` that
+  actually configures ruff (skipping one like `apps/api/pyproject.toml`
+  that exists only for `uv`/mypy/coverage); `run.py --repo-root PATH`
+  overrides that for the rare case a scan targets a tree where
+  auto-detection can't find it.
+- **What ruff's per-file config cannot see**, because it is not file-shaped:
+  `@tool` / `@custom_tool` / `@with_doc`-decorated functions, `@router.*`
+  handlers, `BaseModel` / `BaseSettings` / `BaseTool` subclasses anywhere,
+  and a `BaseModel` / `TypedDict` referenced by name as an argument to
+  `with_structured_output` / `bind_tools` anywhere in the tree — only a
+  literal class name written at the call site is caught, not one threaded
+  through a variable or a wrapper function.
+
+**Fix:** shorten. Keep the summary line and the one constraint the name does
+not carry; delete the rest. A test's name is its doc — one line at most, and
+only when it says something the name cannot (a regression reference).
+
+**No allowlist.** The cleanup that introduced this rule brought both trees to
+zero, and there is no `noqa` — a finding is fixed by editing the docstring.
+
+---
+
+## comment-content
+
+**Rule:** a comment is one line of *why* at the point of surprise.
+
+| Code | Reported when |
+| --- | --- |
+| CM1 | more than 3 consecutive own-line comment lines |
+| CM2 | a banner (`# ----`, `# ====`) or `# Step N` inside a function body |
+| CM3 | a comment whose only content is the statement directly below it |
+
+Pragmas (`noqa`, `type:`, `pragma`, `fmt`, `nosec`, `NOSONAR`, …) and trailing
+comments never count.
+
+**Why:** a four-line paragraph above `= 40` hides the one fact that mattered
+(`40 is too tight; truncates real work`); the benchmark story behind it belongs
+in the PR. A numbered `# Step 1` narration inside a function is a function that
+wants splitting. `# sort by date` above `rows.sort(key=by_date)` is noise that
+teaches readers to skip comments — which is how the load-bearing one gets
+skipped too.
+
+**Scope:** `app/` and `tests/`. Module- and class-level banners are allowed on
+purpose: a constants file or a 300-field `Settings` class is supposed to be
+sectioned, and the banner *is* the section.
+
+**Fix:** keep the numbers, limits and constraints; delete the sentences around
+them. If a block genuinely cannot fit in three lines of facts, the surprise is
+big enough to be a named helper or a paragraph in the PR — not a comment.
+
+**No allowlist**, no `noqa`.
+
+---
+
+## mutation-pragmas
+
+**Rule:** a `# pragma: no mutate` under `app/` must sit where mutmut 3 reads it.
+mutmut honours a trailing pragma for the expressions that start on its line (and,
+after a statement's last line, for the statement's first line), and a comment-only
+`start` / `end` / `block` only between statements. Reported placements:
+
+1. a comment-only pragma inside brackets (a list, dict or call spread over lines);
+2. a comment-only pragma with no `start` / `end` / `block` token;
+3. a trailing pragma on a closing-bracket line that does not end the statement;
+4. a trailing pragma on a plain name argument of a call opened on an earlier line, or
+   on a keyword argument whose value holds nothing mutmut mutates (names, attributes,
+   subscripts, f-strings) when the call's own line has no pragma: `kw=None` and the
+   dropped argument are mutants of the call node, positioned on the call's line.
+
+**Why:** mutmut ignores all four silently, so the mutant the pragma was written for
+survives and reds the mutation lane, often a whole CI round later.
+
+**Fix:** put the pragma on the line where the mutated expression starts (a call's
+first line for its arguments), or wrap the statement in
+`# pragma: no mutate start` / `# pragma: no mutate end`.
+
+**No allowlist**, no `noqa`.
+
+---
+
+## tool-pins
+
+**Rule:** the Python lint and audit tools (ruff, bandit, interrogate, xenon,
+import-linter, pip-audit, and mypy's version) are declared once, in the root
+`pyproject.toml`'s `lint` dependency group at exact versions, and locked in
+`uv.lock`. Every surface runs them from it (`uv run --frozen --no-build
+--isolated --only-group lint <tool>`), and the guard fails on a `uvx` run of
+any of them, which would name a version of its own. The `EXPECTED` table is
+left with what no lockfile pins for every consumer: biome (the version
+pnpm-lock.yaml resolved, mirrored in every `biome.json` `$schema` URL) and uv
+itself.
+
+Node is handled differently on purpose. Rather than restate one version on nine
+surfaces and compare them, there is exactly one declaration — `.node-version` —
+and every consumer derives from it: mise (root and every per-app `mise.toml`)
+via `idiomatic_version_file_enable_tools`, and actions/setup-node in
+`setup-node-pnpm` (which every workflow installs through) via
+`node-version-file: .node-version`. The single permitted mirror is one
+`ARG NODE_VERSION` default per Dockerfile (`infra/docker/ci-base.Dockerfile`, `apps/web/Dockerfile`,
+`apps/bots/Dockerfile`), because Docker cannot read a file in a `FROM` line.
+The guard fails on any other hardcoded node version anywhere in `mise.toml`,
+`apps/*/mise.toml`, `docs/mise.toml`, the workflows, the composite actions, or the
+Dockerfiles.
+
+Python and Rust follow the same shape. Python is declared in `.python-version`
+(uv and mise both read it) and mirrored by `ARG PYTHON_VERSION` in
+`apps/api/Dockerfile` and `apps/voice-agent/Dockerfile`. Rust has no idiomatic
+file, so `mise.toml` declares it and `apps/api/Dockerfile` mirrors it with
+`ARG RUST_VERSION`. A stray `python = "3.x"` in any `mise.toml`, a per-app
+`.python-version`, or a `python:3.x` / `rust:1.x` image tag all fail the guard —
+`apps/api/.python-version` pinning 3.12.11 against the root's 3.12.15 is the
+drift that motivated it.
+
+The GitHub-hosted runner image is pinned the same way. `HOSTED_LINUX_IMAGE` in
+`scripts/ci/runner.py` declares the Ubuntu release (it routes every
+`select-runner` pool); a literal `runs-on` cannot read it, so every
+`ubuntu-NN.NN` label in a workflow, composite or `scripts/ci` file must name
+the same release, and any `ubuntu-latest` / `macos-latest` / `windows-latest`
+label fails. `ubuntu-latest` rolled to 26.04 one job at a time and broke the
+Playwright browser install in the merge queue (run 45079269367).
+
+A pin only holds where mise resolves the binary. A prek hook inherits the PATH
+of whatever shell ran `git commit`, so every `repo: local` hook in every
+tracked `.pre-commit-config.yaml` starts with `mise exec --` (or `mise run`, or
+an explicit path). The guard fails on an entry that names a bare program: an
+agent shell with uv 0.10.6 first on PATH broke the lint-imports hook that way.
+
+**Why:** "passed locally" must mean "passes CI". A ruff release promotes rules
+(0.16.0 shipped ISC004/RUF036), a biome release changes formatting — an
+unpinned surface goes red or green on its own schedule, with no commit to blame.
+Node is the same failure with a worse blast radius: `node = "22"` and
+`node-version: "22"` are ranges that follow the registry, so a Monday image
+build and a Friday CI run can be different runtimes, and a node EOL line
+(`node:20-alpine`) keeps building quietly while it stops receiving security
+fixes. This repo ran 20, 22 and 24 at once, including two per-app `mise.toml`
+files that overrode the root — nobody chose that.
+
+**Fix:** bump `.node-version` and the three Dockerfile `ARG` defaults, in one
+commit. That is the whole procedure. Adding `node = "x"` to any `mise.toml`, or
+`node-version:` to a workflow, fails the guard — the version belongs in one
+file.
+
+---
+
+## alert-metric-contract
+
+**Rule:** every metric an alert rule queries
+(`infra/docker/observability/grafana/provisioning/alerting/alert-rules.yaml`) is
+either registered by GAIA's own code **and** recorded by production code, or
+listed in `EXPORTER_METRIC_ALLOWLIST` as a series an exporter owns. Every
+collector our code registers must be recorded too, whether or not a rule queries
+it: an unrecorded collector is a dashboard panel or a future rule reading
+nothing.
+`check_alert_metric_contract.py` runs as the last stage of
+`tools/alert-rules/verify.sh`, so it is part of the `alert-rules` check.
+
+How each side is read:
+
+- **Rules:** `tools/alert-rules/extract_promql.py` yields each rule's
+  expression; `promql-parser` parses it and every vector selector's metric name
+  is collected.
+- **Python** (`apps/api/app`, `apps/voice-agent/src`): a collector is a
+  module-level `prometheus_client` `Counter`/`Gauge`/`Histogram`/`Summary`,
+  built directly or inside `register_once(...)`. It is recorded when a
+  function calls `inc`/`observe`/`set`/… on it (through any `.labels(...)`), or
+  hands it to a helper of its own module, and that function is either outside
+  the collector's module or reachable from another production module by name,
+  following imports and `__init__` re-exports. An import alone, a test, and a
+  `create_*_series` that only calls `.labels(...)` do not count.
+- **TypeScript** (`libs/shared/ts/src`, `apps/bots`): a collector is
+  `const x = new Counter({ name: "…" })` in a file that imports `prom-client`.
+  It is recorded when an exported function of that file calls a recording
+  method on it and another production file calls that function. The zeroing at
+  module load does not count.
+
+**Why:** on 2026-11-21 a refactor deleted every caller of the chat metric
+helpers. The collectors stayed registered and zero-created, so four chat rules
+kept evaluating a flat series with `noDataState: OK` and could never fire.
+`vulture` did not see it: the helpers were listed in `__all__`, which it treats
+as a use.
+
+**Fix:** record the metric where the action it counts ends, correct the name in
+the rule, or delete the rule together with the metric.
+
+**Allowlist:** `EXPORTER_METRIC_ALLOWLIST` holds exact series names, one per
+line with the exporter that owns it. It is a ratchet baseline
+(`scripts/ci/baselines.py growth`): adding a name needs the founder's approval,
+after the series is proven to exist on the exporter version prod pins. An entry
+no rule queries fails the check, so the list only holds what is in use.

@@ -1,0 +1,114 @@
+---
+title: "CLI Setup"
+description: "Install the gaia CLI and start your own harijiPA with one command."
+icon: "terminal"
+---
+
+Install the `gaia` CLI, run `gaia up`, and finish setup in your browser.
+
+## Install and start
+
+<Steps>
+  <Step title="Install the CLI">
+    ```bash
+    curl -fsSL https://heygaia.io/install.sh | sh
+    ```
+
+    <Accordion title="Other ways to install">
+      <Snippet file="cli-install.mdx" />
+    </Accordion>
+
+    <Frame caption="The installer carries straight on into gaia up and downloads harijiPA">
+      <img src="/images/self-hosting/terminal-install.webp" width="720" alt="The harijiPA installer under the harijiPA logo: Node.js, the harijiPA CLI and Docker installed, setup files fetched, then Downloading harijiPA at 52%, 1.5 of 2.7 GB with about 2 minutes left, and a row per image: web app done, the rest unpacking or downloading" />
+    </Frame>
+  </Step>
+
+  <Step title="Start harijiPA">
+    ```bash
+    gaia up
+    ```
+
+    It checks Docker (and offers to install it), downloads harijiPA into `~/gaia`, writes the settings and starts everything. Git is not needed.
+  </Step>
+
+  <Step title="Finish in the browser">
+    Open http://localhost:3000/setup, create the admin account and pick an AI provider.
+  </Step>
+</Steps>
+
+New to this? The [walkthrough](/self-hosting/walkthrough) shows every step with screenshots.
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `gaia status` | Shows each service and whether it is healthy |
+| `gaia doctor` | Finds what is broken and tells you how to fix it |
+| `gaia logs` | Streams logs |
+| `gaia stop` / `gaia start` | Stops and starts harijiPA |
+| `gaia update` | Moves to the harijiPA release your CLI ships. Your data stays |
+| `gaia backup` / `gaia restore` | Saves and restores your data |
+
+Every flag and command is in the [CLI reference](/self-hosting/cli-reference).
+
+<Frame caption="gaia status: every dependency and container">
+  <img src="/images/self-hosting/terminal-gaia-status.webp" width="720" alt="Terminal output of gaia status: harijiPA is running at its .local address; the web app, server, background jobs and proxy, and MongoDB, PostgreSQL, Redis and RabbitMQ all checked; no bots yet; setup not finished, with the link to finish it" />
+</Frame>
+
+## Update
+
+```bash
+gaia update
+```
+
+Each CLI version ships one tested harijiPA release. To get a newer harijiPA, update the CLI first with the install command above, then run `gaia update`. If the download fails, nothing changes.
+
+## Something broke?
+
+```bash
+gaia doctor
+```
+
+It checks Docker, containers, ports, every database, the web app, disk and memory, and prints a fix for each problem.
+
+<Frame caption="gaia doctor on a fresh install, before the admin account exists">
+  <img src="/images/self-hosting/terminal-gaia-doctor.webp" width="720" alt="Terminal output of gaia doctor: Docker, ports, the 9 running containers, the API, each database, the web app, disk space, memory and the harijiPA version all checked, and one warning that setup is not finished yet, with the link to finish it" />
+</Frame>
+
+## Good to know
+
+<AccordionGroup>
+  <Accordion title="Port 3000 is taken">
+    harijiPA opens one port. If it is busy, `gaia up` shows what uses it and suggests another. The choice is saved in `packages/cli/selfhost/.env` inside `~/gaia`. To change it later, edit that file, then run `gaia stop && gaia start`.
+
+    | Variable | What it sets | Default |
+    | --- | --- | --- |
+    | `WEB_HOST_PORT` | The HTTP port | 3000 |
+    | `HTTPS_HOST_PORT` | The HTTPS port, used with `GAIA_DOMAIN` | 3443 |
+    | `GAIA_DOMAIN` | Your domain (set by `--domain`) | unset |
+    | `GAIA_LINK_DOMAIN` | Your short-link domain (set by `--link-domain`) | unset |
+    | `GAIA_USERCONTENT_DOMAIN` | Your shared-files domain (set by `--usercontent-domain`) | unset |
+  </Accordion>
+
+  <Accordion title="Try a beta">
+    Betas are early versions, numbered like `0.7.0-beta.1`. Add `GAIA_CHANNEL=beta` to the install command, then run `gaia up`:
+
+    ```bash
+    curl -fsSL https://heygaia.io/install.sh | GAIA_CHANNEL=beta sh
+    ```
+
+    Expect rough edges, and run `gaia backup` first if you rely on the install.
+  </Accordion>
+
+  <Accordion title="What is in ~/gaia">
+    - `packages/cli/selfhost/`: the Compose files and proxy settings
+    - Your files: `apps/api/.env`, `apps/bots/.env`, `packages/cli/selfhost/.env` and `backups/`
+    - `gaia-selfhost.json`: the list of files that came with the release
+
+    Run the commands from inside this folder.
+  </Accordion>
+
+  <Accordion title="Installs made by an older gaia up">
+    These were git checkouts. The next `gaia update` converts them: the tracked files and `.git` are removed, and your settings and backups stay. A checkout on a branch, or with local edits, is refused and pointed at `gaia update --git`.
+  </Accordion>
+</AccordionGroup>

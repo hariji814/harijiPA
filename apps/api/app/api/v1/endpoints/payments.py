@@ -1,0 +1,366 @@
+"""
+Clean payment router for Dodo Payments integration.
+Single service approach - simple and maintainable.
+"""
+
+import json
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+
+from app.api.v1.dependencies.oauth_dependencies import get_user_id
+from app.api.v1.middleware.rate_limiter import limiter
+from app.constants.log_tags import LogTag
+from app.models.payment_models import (
+    CreateCheckoutSessionRequest,
+    CreateSubscriptionRequest,
+    CreateSubscriptionResponse,
+    DiscountCodesResponse,
+    PaymentVerificationResponse,
+    PlanResponse,
+    UserSubscriptionStatus,
+    VerifyPaymentRequest,
+)
+from app.models.webhook_models import (
+    DodoWebhookAckResponse,
+    DodoWebhookPayload,
+    WebhookProcessingStatus,
+)
+from app.services.analytics_service import capture
+from app.services.payments.discount_codes import get_discount_codes
+from app.services.payments.payment_service import payment_service
+from app.services.payments.payment_webhook_service import payment_webhook_service
+from app.services.payments.webhook_metrics import PaymentWebhookRejection, observe_payment_webhook
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.billing import (
+    PaymentCheckoutStarted,
+    SubscriptionCancellationRequested,
+)
+from shared.py.wide_events import log
+
+router = APIRouter()
+
+
+@router.get("/plans", response_model=list[PlanResponse])
+@limiter.limit("30/minute")
+# evlog-map-disable-next-line audit -- read-only plan catalog lookup, no state change to audit
+async def get_plans_endpoint(request: Request, active_only: bool = True) -> list[PlanResponse]:  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    """Get all available subscription plans."""
+    log.set(payment={"operation": "get_plans"})
+    try:
+        return await payment_service.get_plans(active_only=active_only)
+    except Exception as e:
+        log.error(
+            f"{LogTag.PAYMENT} Error getting plans",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Failed to get plans") from e
+
+
+@router.get("/discount-codes")
+@limiter.limit("60/minute")
+# evlog-map-disable-next-line audit -- read-only settings lookup, no state change to audit
+async def get_discount_codes_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    user_id: str = Depends(get_user_id),
+) -> DiscountCodesResponse:
+    """Get the discount codes the clients advertise."""
+    log.set(user={"id": user_id}, payment={"operation": "get_discount_codes"})
+    return get_discount_codes()
+
+
+@router.post("/subscriptions")
+@limiter.limit("5/minute")
+async def create_subscription_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    subscription_data: CreateSubscriptionRequest,
+    user_id: str = Depends(get_user_id),
+) -> CreateSubscriptionResponse:
+    """Create a new subscription and return payment link."""
+    log.set(
+        user={"id": user_id},
+        payment={
+            "operation": "create_checkout",
+            "plan_type": str(subscription_data.product_id)
+            if subscription_data.product_id
+            else None,
+        },
+    )
+    try:
+        result = await payment_service.create_subscription(
+            user_id,
+            subscription_data.product_id,
+            subscription_data.quantity,
+            subscription_data.discount_code,
+        )
+        log.audit(
+            "subscription checkout created",
+            actor=user_id,
+            resource=str(subscription_data.product_id) if subscription_data.product_id else None,
+            provider="dodo",
+        )
+        capture(
+            UserId(user_id),
+            PaymentCheckoutStarted(
+                quantity=subscription_data.quantity,
+                source=subscription_data.source,
+                checkout_flow="redirect",
+                plan_id=subscription_data.product_id,
+            ),
+        )
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.error(
+            f"{LogTag.PAYMENT} Error creating subscription",
+            user_id=user_id,
+            product_id=str(subscription_data.product_id) if subscription_data.product_id else None,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Failed to create subscription") from e
+
+
+@router.post("/checkout-session")
+@limiter.limit("5/minute")
+async def create_checkout_session_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    payload: CreateCheckoutSessionRequest,
+    user_id: str = Depends(get_user_id),
+) -> CreateSubscriptionResponse:
+    """Mint the Dodo checkout session the embedded overlay opens.
+
+    Authenticated but deliberately not gated behind Pro — a user without a
+    subscription calling this is the whole point of the paid-only flow.
+    """
+    log.set(
+        user={"id": user_id},
+        payment={
+            "operation": "create_checkout_session",
+            "billing_cycle": payload.billing_cycle,
+            "source": payload.source,
+        },
+    )
+    pro_checkout = await payment_service.create_pro_checkout(
+        user_id, payload.billing_cycle, payload.source
+    )
+    log.set_ns("payment", session_id=pro_checkout.checkout.subscription_id)
+    log.audit(
+        "overlay checkout session created",
+        actor=user_id,
+        resource=pro_checkout.plan.dodo_product_id,
+        provider="dodo",
+    )
+    capture(
+        UserId(user_id),
+        PaymentCheckoutStarted(
+            billing_cycle=payload.billing_cycle,
+            source=payload.source,
+            checkout_flow="overlay",
+            plan_id=pro_checkout.plan.dodo_product_id,
+        ),
+    )
+    return pro_checkout.checkout
+
+
+@router.post("/subscriptions/cancel", response_model=UserSubscriptionStatus)
+@limiter.limit("5/minute")
+async def cancel_subscription_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    user_id: str = Depends(get_user_id),
+) -> UserSubscriptionStatus:
+    """Cancel the user's subscription at the end of the current billing period."""
+    log.set(
+        user={"id": user_id},
+        payment={"operation": "cancel_subscription"},
+    )
+    try:
+        result = await payment_service.cancel_subscription(user_id)
+        log.set(
+            payment={
+                "subscription_id": result.subscription.dodo_subscription_id
+                if result.subscription
+                else None,
+                "status": result.subscription.status if result.subscription else None,
+            }
+        )
+        log.audit(
+            "subscription cancellation requested",
+            actor=user_id,
+            provider="dodo",
+        )
+        capture(UserId(user_id), SubscriptionCancellationRequested())
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.error(
+            f"{LogTag.PAYMENT} Error cancelling subscription",
+            user_id=user_id,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Failed to cancel subscription") from e
+
+
+@router.post("/verify-payment", response_model=PaymentVerificationResponse)
+@limiter.limit("20/minute")
+async def verify_payment_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    body: VerifyPaymentRequest = VerifyPaymentRequest(),
+    user_id: str = Depends(get_user_id),
+) -> PaymentVerificationResponse:
+    """Verify if user's payment has been completed."""
+    log.set(
+        user={"id": user_id},
+        payment={"operation": "verify_payment"},
+    )
+    try:
+        result = await payment_service.verify_payment_completion(
+            user_id, subscription_id=body.subscription_id
+        )
+        log.audit("payment verification completed", actor=user_id, provider="dodo")
+        return result
+    except Exception as e:
+        log.error(
+            f"{LogTag.PAYMENT} Error verifying payment",
+            user_id=user_id,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Failed to verify payment") from e
+
+
+@router.get("/subscription-status", response_model=UserSubscriptionStatus)
+@limiter.limit("60/minute")
+# evlog-map-disable-next-line audit -- read-only subscription status lookup, no state change to audit
+async def get_subscription_status_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    user_id: str = Depends(get_user_id),
+) -> UserSubscriptionStatus:
+    """Get user's current subscription status."""
+    log.set(
+        user={"id": user_id},
+        payment={"operation": "get_status"},
+    )
+    try:
+        return await payment_service.get_user_subscription_status(user_id)
+    except Exception as e:
+        log.error(
+            f"{LogTag.PAYMENT} Error getting subscription status",
+            user_id=user_id,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Failed to get subscription status") from e
+
+
+@router.post("/webhooks/dodo")
+async def handle_dodo_webhook(
+    request: Request,
+    webhook_id: str = Header(..., alias="webhook-id"),
+    webhook_timestamp: str = Header(..., alias="webhook-timestamp"),
+    webhook_signature: str = Header(..., alias="webhook-signature"),
+) -> DodoWebhookAckResponse:
+    """Handle incoming webhooks from Dodo Payments with signature verification."""
+    # Set before signature verification so a rejected webhook — the event worth
+    # seeing — still carries the payment context instead of emitting bare.
+    log.set(payment={"operation": "webhook", "webhook_id": webhook_id})
+
+    # Read outside the try: a client hanging up mid-body is answered by the
+    # ClientDisconnect handler, not reported as a webhook processing failure.
+    body = await request.body()
+    try:
+        payload = body.decode("utf-8")
+
+        # Prepare headers for verification
+        headers = {
+            "webhook-id": webhook_id,
+            "webhook-timestamp": webhook_timestamp,
+            "webhook-signature": webhook_signature,
+        }
+
+        # Verify webhook signature using Standard Webhooks library
+        if not payment_webhook_service.verify_webhook_signature(payload, headers):
+            observe_payment_webhook(PaymentWebhookRejection.INVALID_SIGNATURE)
+            log.warning(f"{LogTag.PAYMENT} Invalid webhook signature", webhook_id=webhook_id)
+            raise HTTPException(status_code=401, detail="Invalid webhook signature")
+
+        # Raw provider payload: process_webhook validates it into DodoWebhookEvent
+        # and answers with a processing result rather than raising, so the reply
+        # below is driven by what harijiPA managed to do with the event.
+        webhook_data: DodoWebhookPayload = json.loads(payload)
+
+        # Process the webhook with idempotency check using webhook_id
+        result = await payment_webhook_service.process_webhook(webhook_data, webhook_id)
+        observe_payment_webhook(result.status)
+        log.set_ns("payment", event_type=result.event_type)
+
+        log.audit(
+            "payment webhook processed",
+            actor="dodo-webhook",
+            event_type=result.event_type,
+            processing_status=result.status,
+        )
+        if result.status == WebhookProcessingStatus.FAILED:
+            # The state change never landed. Acknowledging would tell Dodo the delivery is
+            # done and stop retries — for subscription.active, a paid user never activates.
+            # Logged at error, not info, or this reads as a success on every dashboard.
+            log.error(
+                f"{LogTag.PAYMENT} Webhook not acknowledged; asking Dodo to redeliver",
+                event_type=result.event_type,
+                processing_status=result.status,
+                failure_reason=result.message,
+            )
+            raise HTTPException(status_code=503, detail=result.message)
+
+        if result.status == WebhookProcessingStatus.DEFERRED:
+            # Any non-2xx makes Dodo redeliver; 409, not 5xx: harijiPA is healthy, the delivery is early.
+            log.warning(
+                f"{LogTag.PAYMENT} Webhook deferred; asking Dodo to redeliver once the activation lands",
+                event_type=result.event_type,
+                processing_status=result.status,
+                failure_reason=result.message,
+            )
+            raise HTTPException(status_code=409, detail=result.message)
+
+        if result.status == WebhookProcessingStatus.ABANDONED:
+            # Acknowledged, because a retry cannot land it — but at the level
+            # that gets it looked at: this is a paid user harijiPA could not
+            # activate, or a billing change it could not record.
+            log.error(
+                f"{LogTag.PAYMENT} Webhook abandoned; the delivery cannot be completed by a retry",
+                event_type=result.event_type,
+                processing_status=result.status,
+                failure_reason=result.message,
+            )
+        else:
+            log.info(
+                f"{LogTag.PAYMENT} Webhook processed",
+                event_type=result.event_type,
+                processing_status=result.status,
+            )
+
+        return DodoWebhookAckResponse(
+            event_type=result.event_type,
+            processing_status=result.status,
+            message=result.message,
+        )
+
+    except HTTPException:
+        raise
+    except json.JSONDecodeError as exc:
+        observe_payment_webhook(PaymentWebhookRejection.ERROR)
+        log.error(
+            f"{LogTag.PAYMENT} Invalid JSON in webhook payload", error_type=type(exc).__name__
+        )
+        raise HTTPException(status_code=400, detail="Invalid JSON payload") from exc
+    except Exception as e:
+        observe_payment_webhook(PaymentWebhookRejection.ERROR)
+        log.error(
+            f"{LogTag.PAYMENT} Error processing webhook",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        raise HTTPException(status_code=500, detail="Webhook processing failed") from e

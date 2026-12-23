@@ -1,0 +1,61 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { authApi } from "@/features/auth/api/authApi";
+import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
+import { track } from "@/lib/analytics";
+import { isDevelopment } from "@/lib/environment";
+import { toast } from "@/lib/toast";
+
+/**
+ * Dev-only (ENV=development) shortcut to skip onboarding by submitting sensible
+ * default values, so developers don't have to click through the full flow on
+ * every fresh account. Renders nothing in production.
+ */
+export function DevSkipOnboarding() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [loading, setLoading] = useState(false);
+
+  if (!isDevelopment()) return null;
+
+  const skip = async () => {
+    track("onboarding:skipped", { source: "dev_skip" });
+    setLoading(true);
+    try {
+      const res = await authApi.completeOnboarding({
+        profession: "engineering",
+        needs: ["inbox", "engineering_prs"],
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      if (res.success) {
+        await queryClient.invalidateQueries({
+          queryKey: CURRENT_USER_QUERY_KEY,
+        });
+      }
+      router.push("/c");
+    } catch (error) {
+      console.error("[DevSkipOnboarding] skip failed:", error);
+      toast.error("Dev skip failed. Check the console.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed bottom-4 left-4 z-50">
+      <GaiaButton
+        variant="warning-soft"
+        shape="pill"
+        size="sm"
+        isPending={loading}
+        onPress={skip}
+      >
+        Skip onboarding (dev only)
+      </GaiaButton>
+    </div>
+  );
+}

@@ -1,0 +1,130 @@
+---
+title: "CLI Releases"
+description: "Release history for the harijiPA command-line interface."
+icon: "terminal"
+---
+
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [CLI v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.8.0)
+
+### Features
+- **A Postgres Built for harijiPA**: Self-hosted harijiPA now runs on `gaia-postgres`, Postgres 18 with pgvector, which holds every memory and search index.
+
+### Bug Fixes
+- **Safer Device Pairing**: `gaia connect` checks that it's talking to harijiPA before pairing a device.
+
+### Upgrading a self-hosted harijiPA
+
+Run `gaia update`. Before the new API starts, it copies your memory vectors from ChromaDB into Postgres and embeds anything that's missing. harijiPA's API now runs its own background jobs, so the separate worker and embedding containers are gone. Your data stays where it is, and there's nothing else to do.
+
+<Warning>
+The next release removes ChromaDB. Install this release first so your memory is moved before ChromaDB goes away.
+</Warning>
+
+</Update>
+
+<Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [CLI v0.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.7.0)
+
+### Features
+- **`gaia up`**: Starts a full self-hosted harijiPA, installs Docker when you allow it, and prints the address to open. `--domain` turns on automatic HTTPS and `--code-sandbox` enables the local code sandbox.
+- **`gaia status` and `gaia doctor`**: Both check the running install's real health.
+- **A Clearer Installer**: `curl -fsSL https://heygaia.io/install.sh | sh` shows each slow step live with its progress and time, ends with the one command to run next, and offers to start harijiPA if you're at the terminal.
+- **Beta Channel**: Add `GAIA_CHANNEL=beta` to the install command to get the pre-release CLI.
+
+</Update>
+
+<Update label="Sep 13, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [CLI v0.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.6.0)
+
+### Features
+- **MCP Servers on Your Machine**: MCP servers your paired machine exposes through the bridge connect in the background, so harijiPA can find and use their tools.
+
+</Update>
+
+<Update label="Aug 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [CLI v0.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.5.0)
+
+### Features
+- **Bridge Included**: The device bridge now ships inside the published CLI, and the device pairing page was reworked so connecting your machine takes one step.
+
+</Update>
+
+<Update label="Jun 14, 2026" description="API, Web, CLI">
+
+## [CLI v0.4.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.4.0)
+
+### Improvements
+- **Self-Hosted Memory**: Self-hosting now runs the local memory engine out of the box, with no external memory service to configure.
+
+</Update>
+
+<Update label="Jun 13, 2026" description="API, Web, Mobile, Bots, CLI">
+
+## [CLI v0.3.1](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.3.1)
+
+### Bug Fixes
+- **Self-Hosting Reliability**: Fixes for self-host setup and non-interactive terminals, uncovered during end-to-end VM testing.
+
+</Update>
+
+<Update label="Apr 5, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [CLI v0.3.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.3.0)
+
+### Improvements
+- **Dependency Updates**: Updated internal dependencies for improved stability.
+
+</Update>
+
+<Update label="Feb 27, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [CLI v0.2.1](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.2.1)
+
+### Bug Fixes
+- **Dependency Updates**: Updated package dependencies and aligned with new Cloudflare configuration
+
+</Update>
+
+<Update label="Feb 23, 2026" description="API, Web, Bots, CLI">
+
+## [CLI v0.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.2.0)
+
+### Features
+- **Init Command**: Guided initialization flow that clones the repo, installs dependencies, configures environment variables, and starts services
+- **Status Command**: Real-time dashboard showing running services, ports, and health status
+- **Stop Command**: Graceful shutdown of all harijiPA services with cleanup
+- **Branch Selection**: `--branch` flag on `init` to clone a specific Git branch for development or testing
+- **Docker Support**: Full Docker Compose integration with prerequisite checks, detailed error messages, and service management
+- **Port Conflict Detection**: Automatic port availability checks during init with clear conflict resolution guidance
+- **Logging Dashboard**: Live log streaming UI during service startup with per-service filtering
+- **Post-Start Health Verification**: Automatic health checks after startup to confirm all services are responding
+- **npm Distribution**: Migrated packaging from Bun to npm for broader compatibility and simpler installation
+
+### Bug Fixes
+- **Graceful Shutdown**: Added SIGINT and SIGTERM handlers across all commands to prevent orphaned processes
+- **Input Timeout**: Optional timeout on interactive prompts to prevent infinite hangs in CI or unattended runs
+- **Port Validation**: Port numbers are now validated to the 1-65535 range before use
+- **Windows PATH Detection**: Multi-package-manager PATH detection and Windows support for cross-platform compatibility
+- **Log Buffer Memory**: Extracted log buffer sizes to shared constants, reducing memory pressure in long-running sessions
+- **React Key Stability**: Improved LogWindow component key stability to reduce unnecessary re-renders during streaming
+
+</Update>
+
+<Update label="Feb 20, 2026" description="Bots, CLI">
+
+## [CLI v0.1.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.1.15...cli-v0.2.0)
+
+### Features
+- **Core Commands**: `init`, `setup`, `start`, `stop`, `status`, and `logs` commands covering the full self-hosting lifecycle
+- **Interactive Terminal UI**: Built with Ink (React-in-terminal) for a rich, step-by-step setup experience with live progress display
+- **Docker Compose Integration**: Full service orchestration via Docker Compose with prerequisite validation and detailed error messages
+- **Self-Host and Developer Modes**: `start` supports both a full self-hosted stack and a developer mode that runs only infrastructure services locally
+- **`--branch` Flag**: Clone a specific Git branch during `init` for development or testing against unreleased code
+- **npm Distribution**: Published to npm as `@heygaia/cli`, installable via `npx` or a `curl` install script
+
+</Update>

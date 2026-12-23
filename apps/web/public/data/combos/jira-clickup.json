@@ -1,0 +1,70 @@
+{
+  "slug": "jira-clickup",
+  "toolA": "Jira",
+  "toolASlug": "jira",
+  "toolB": "ClickUp",
+  "toolBSlug": "clickup",
+  "tagline": "Bridge Jira development tracking with ClickUp product planning",
+  "metaTitle": "Jira ClickUp Integration: Two-Way Story and Task Sync",
+  "metaDescription": "Sync Jira story status to ClickUp tasks and create Jira stories from ClickUp features. harijiPA maps the hierarchy and priorities. See the setup steps.",
+  "keywords": [
+    "Jira ClickUp integration",
+    "Jira ClickUp sync",
+    "sync Jira to ClickUp",
+    "development product planning sync",
+    "Jira ClickUp automation",
+    "connect Jira and ClickUp",
+    "product engineering workflow"
+  ],
+  "intro": "Product teams that plan and track delivery in ClickUp often run into a wall when engineering uses Jira for day-to-day development. Each team has legitimate reasons for their tool preference, but the boundary between them creates a coordination overhead that neither team should have to manage manually. Status updates made by engineers do not appear on the delivery board. Requirements changed by product managers do not reach the engineers' stories.\n\nharijiPA bridges Jira and ClickUp by syncing the relevant data in both directions automatically. Engineering progress flows to the product delivery board. Product requirement changes propagate to the corresponding stories. Both teams work in their preferred tool and trust that the other side stays current.\n\nThis integration is particularly valuable for organizations that have standardized on one tool for company-wide project management but let engineering use the other for its superior development tooling — Agile boards, sprint planning, and deep Atlassian ecosystem integrations.",
+  "useCases": [
+    {
+      "title": "Sync Jira story status to ClickUp tasks",
+      "description": "When a story moves to In Progress or Done, harijiPA updates the linked task status so product managers always see accurate development progress on their delivery boards without polling engineers."
+    },
+    {
+      "title": "Create stories from ClickUp feature tasks",
+      "description": "When a feature task is approved and moved to Ready for Development, harijiPA creates a corresponding story with the task description, acceptance criteria, and priority already populated."
+    },
+    {
+      "title": "Propagate priority changes to Jira",
+      "description": "When a product manager changes a task priority, for example, upgrading a feature from Medium to Critical, harijiPA updates the priority of the linked story and notifies the assigned engineer so they can adjust their sprint queue."
+    },
+    {
+      "title": "Sync sprint dates to milestones",
+      "description": "harijiPA reads Jira sprint start and end dates and creates or updates corresponding ClickUp milestones, keeping the product delivery timeline aligned with actual engineering sprints."
+    },
+    {
+      "title": "Surface blockers for product managers",
+      "description": "When a story is marked as blocked, harijiPA adds a comment to the linked task summarizing the blocker so product managers can take cross-team action without waiting for engineering stand-up."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Jira and ClickUp to harijiPA",
+      "description": "Authorize harijiPA with your Jira project and ClickUp workspace. Map projects to Spaces and Folders during initial configuration."
+    },
+    {
+      "step": "Define field mappings and sync direction",
+      "description": "Map workflow statuses to task statuses, define which fields are authoritative in which tool, and configure which events should trigger cross-platform actions."
+    },
+    {
+      "step": "Both tools stay synchronized automatically",
+      "description": "harijiPA monitors both sides for relevant changes and propagates updates in real time. Product managers and engineers each work in their own tool, and both boards always reflect the same current state."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "How does harijiPA handle the Jira epic-story-subtask hierarchy versus ClickUp's task-subtask model?",
+      "answer": "harijiPA maps epics to tasks and stories to subtasks by default, or you can map each level to a separate hierarchy tier. The mapping is configurable to match your team's organizational conventions."
+    },
+    {
+      "question": "Can harijiPA sync custom fields?",
+      "answer": "Yes. During setup you map custom fields on one side to their counterparts on the other. harijiPA handles type conversion — for example, mapping a number field to a numeric field — and logs any fields that cannot be mapped cleanly."
+    },
+    {
+      "question": "What happens to tasks that have no corresponding story?",
+      "answer": "harijiPA only syncs tasks that match your configured rules — typically tasks that have been explicitly linked or that match a trigger like being moved to a Ready for Development list. Unlinked tasks are left untouched."
+    }
+  ]
+}

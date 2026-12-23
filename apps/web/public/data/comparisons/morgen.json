@@ -1,0 +1,100 @@
+{
+  "slug": "morgen",
+  "name": "Morgen",
+  "domain": "morgen.so",
+  "tagline": "A calendar and AI daily planner for your tasks and events",
+  "description": "Morgen is a calendar app with an AI Planner that time-blocks tasks from tools such as Notion, Todoist and Linear across all your calendars. harijiPA is a personal assistant that works across your email, calendar, tasks and other tools.",
+  "metaTitle": "Morgen vs harijiPA: Daily Planner vs Personal AI",
+  "metaDescription": "Morgen unifies your calendars and time-blocks tasks with its AI Planner. harijiPA handles email, calendar, tasks and workflows from chat apps, web and desktop.",
+  "keywords": [
+    "morgen vs harijiPA",
+    "harijiPA vs Morgen",
+    "morgen calendar review",
+    "morgen ai planner",
+    "morgen.so",
+    "ai daily planner comparison"
+  ],
+  "intro": "Morgen, built in Switzerland by Morgen AG, is a calendar app first. It brings Google, Outlook, Apple, Fastmail and CalDAV calendars into one view, pulls tasks from Notion, Todoist, ClickUp, Linear, Google Tasks and more, and its AI Planner time-blocks them into your week, flags tasks at risk of running late and replans when conflicts appear. It adds booking links, travel and buffer time, and team availability, with apps for Windows, Mac, Linux, web and mobile. The same team also sells Kai, a separate AI executive assistant for email and meetings. harijiPA is an assistant rather than a calendar: it triages Gmail and Outlook, drafts replies, manages events and tasks, and runs workflows triggered by your tools, from chat apps, the web and the desktop. It plans your day on request but does not keep re-time-blocking your calendar.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "A personal AI assistant that works across email, calendar, tasks and your other connected tools",
+      "competitor": "A unified calendar and daily planner with an AI Planner that time-blocks your tasks"
+    },
+    {
+      "feature": "Calendar",
+      "gaia": "Creates and edits Google Calendar events and finds open time",
+      "competitor": "Core strength: one view across Google, Outlook, Apple, Fastmail and CalDAV calendars, with travel and buffer time"
+    },
+    {
+      "feature": "Daily planning",
+      "gaia": "Plans your day on request and creates the calendar blocks you ask for",
+      "competitor": "AI Planner time-blocks tasks, flags ones at risk of running late and replans around conflicts"
+    },
+    {
+      "feature": "Email",
+      "gaia": "Triages Gmail and Outlook, drafts replies and turns threads into tasks",
+      "competitor": "Flagged Outlook emails become tasks; email triage is in Kai, a separate product"
+    },
+    {
+      "feature": "Scheduling links",
+      "gaia": "Drafts scheduling emails and books events once a time is agreed",
+      "competitor": "Booking pages and scheduling links checked against your chosen calendars"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, HubSpot and more, plus custom MCP servers",
+      "competitor": "Notion, Todoist, Obsidian, ClickUp, Linear, Google Tasks, Microsoft To Do, Apple Reminders and Zapier"
+    },
+    {
+      "feature": "Where you use it",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus a web app and a desktop app for macOS, Windows and Linux",
+      "competitor": "Apps for Windows, Mac, Linux, web and mobile"
+    },
+    {
+      "feature": "Source code availability",
+      "gaia": "Open source (MIT) with self-hosting via Docker; for-profit organizations can self-host under the MIT license",
+      "competitor": "Proprietary and cloud-hosted"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted Pro at ${{PRO_MONTHLY_PRICE}}/month per person; harijiPA Enterprise priced on request",
+      "competitor": "A free trial, then monthly or yearly plans for individuals and per-seat team plans"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Handles email in the same assistant: triage, drafted replies and tasks from threads",
+    "Workflows triggered by Gmail, Calendar, Slack, GitHub and more",
+    "Reachable from iMessage, WhatsApp, Telegram, Slack and Discord",
+    "Memory of your preferences that you can view, edit and delete",
+    "open source, with self-hosting via Docker"
+  ],
+  "competitorAdvantages": [
+    "A full calendar app that unifies Google, Outlook, Apple, Fastmail and CalDAV calendars",
+    "AI time-blocking that replans your week when conflicts appear",
+    "Booking links, travel time and team availability built in"
+  ],
+  "verdict": "Choose Morgen if you want one calendar for every account and an AI Planner that keeps your tasks time-blocked. Choose harijiPA if you want an assistant that handles the email, scheduling and recurring work around that calendar, reachable from your chat apps and running workflows on its own.",
+  "faqs": [
+    {
+      "question": "What is the difference between Morgen and harijiPA?",
+      "answer": "Morgen is a calendar and planner: it unifies your calendars, pulls in tasks and time-blocks them with its AI Planner. harijiPA is an assistant: it triages email, drafts replies, manages events and tasks and runs workflows across your tools from chat apps, the web and the desktop."
+    },
+    {
+      "question": "Does harijiPA time-block tasks like Morgen's AI Planner?",
+      "answer": "Partly. harijiPA plans your day when you ask and creates the calendar blocks you agree to, but it does not keep re-time-blocking your calendar as plans change. If automatic time-blocking is what you want, Morgen does it well."
+    },
+    {
+      "question": "Can I use Morgen and harijiPA together?",
+      "answer": "Yes. Morgen can stay your calendar and planner while harijiPA works on the same Google Calendar, turning email into events and tasks and running your workflows."
+    },
+    {
+      "question": "How much does harijiPA cost compared with Morgen?",
+      "answer": "Morgen offers a free trial, then monthly or yearly plans for individuals and per-seat team plans. harijiPA's hosted service is a paid subscription per person, with Pro at ${{PRO_MONTHLY_PRICE}}/month, and harijiPA Enterprise is priced on request. The code is open source under the MIT license, so self-hosting is free for personal or commercial use."
+    }
+  ],
+  "relatedPersonas": [
+    "executives",
+    "startup-founders"
+  ]
+}

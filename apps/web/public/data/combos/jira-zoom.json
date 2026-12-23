@@ -1,0 +1,73 @@
+{
+  "slug": "jira-zoom",
+  "toolA": "Jira",
+  "toolASlug": "jira",
+  "toolB": "Zoom",
+  "toolBSlug": "zoom",
+  "tagline": "Turn Zoom meeting action items into Jira tickets automatically",
+  "metaTitle": "Jira + Zoom Integration: Meeting Action Items to Jira",
+  "metaDescription": "Leave sprint calls with work already in Jira. harijiPA turns Zoom planning decisions into sprint items and logs retro action items as tasks. See the setup steps.",
+  "keywords": [
+    "Jira Zoom integration",
+    "Jira Zoom automation",
+    "meeting action items Jira",
+    "Zoom to Jira tickets",
+    "sprint planning Zoom Jira",
+    "enterprise standup Jira workflow"
+  ],
+  "intro": "Enterprise engineering teams run their sprint ceremonies — planning, refinement, standups, retrospectives — over Zoom. Every meeting generates action items, decisions, and issue updates that need to land in Jira. Without automation, a dedicated note-taker manually transcribes outcomes into tickets after every call, a process that's slow, incomplete, and unsustainable at scale.\n\nharijiPA connects the two so meeting outcomes become tickets automatically. Sprint planning calls generate new tickets for committed items. Standups with flagged blockers create or update impediments. Retrospective action items land in the team's backlog with the appropriate labels. Meeting summaries are attached to relevant tickets for traceability.\n\nFor distributed enterprise teams where most cross-team coordination happens over video, every decision made on a call is captured and tracked in Jira.",
+  "useCases": [
+    {
+      "title": "Sprint planning to Jira sprint",
+      "description": "After a sprint planning call, harijiPA processes the transcript and creates stories for each committed item, assigns them to the engineers who accepted ownership, and adds them to the active sprint."
+    },
+    {
+      "title": "Standup blocker tracking",
+      "description": "When an engineer mentions a blocker during a standup, harijiPA creates or updates the relevant ticket with an impediment flag and notifies the Scrum Master to schedule a resolution."
+    },
+    {
+      "title": "Retrospective action items as Jira tasks",
+      "description": "harijiPA processes retrospective meeting transcripts and converts process improvement actions into tasks, assigned to the appropriate owners and labeled for tracking across sprints."
+    },
+    {
+      "title": "Meeting summary on linked issues",
+      "description": "When a meeting is specifically linked to an issue, harijiPA attaches a concise AI-generated summary to the ticket as a comment so any team member can understand what was discussed."
+    },
+    {
+      "title": "Sprint ceremony scheduling",
+      "description": "harijiPA schedules Zoom meetings for sprint start and end dates automatically, inviting all sprint assignees and including the sprint goal and issue list in the meeting agenda."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Jira and Zoom to harijiPA",
+      "description": "Authenticate your Jira instance and Zoom account in harijiPA's settings. Enable cloud recording with transcription (available on Pro and above) for automatic action item extraction."
+    },
+    {
+      "step": "Tag sprint meetings for ticket processing",
+      "description": "Add a harijiPA keyword to meeting titles or use calendar metadata to indicate which meetings are sprint ceremonies. harijiPA applies the appropriate workflow to each meeting type."
+    },
+    {
+      "step": "harijiPA processes meetings and updates issues",
+      "description": "After each tagged meeting, harijiPA reads the transcript, extracts action items and decisions, and creates or updates issues automatically. A summary is posted for team review."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Does harijiPA need Zoom cloud recording enabled?",
+      "answer": "Cloud recording with transcription provides the best results. For teams without it, harijiPA can also process a pasted meeting summary or notes document to extract action items."
+    },
+    {
+      "question": "Can harijiPA create Jira epics, stories, and sub-tasks from a single planning meeting?",
+      "answer": "Yes. harijiPA infers the appropriate issue type from the meeting context. High-level items become epics or stories while granular tasks become sub-tasks under the relevant story."
+    },
+    {
+      "question": "Will harijiPA create duplicate issues from recurring standup mentions?",
+      "answer": "harijiPA checks for existing open issues before creating new ones. If a matching open issue exists, it adds a standup update comment rather than creating a duplicate ticket."
+    },
+    {
+      "question": "Can harijiPA link meeting recordings to issues for reference?",
+      "answer": "Yes. harijiPA can attach the cloud recording link to all issues created from that meeting, providing a permanent video reference alongside the extracted action items."
+    }
+  ]
+}

@@ -1,0 +1,348 @@
+---
+title: "Bug Fixes"
+description: "A consolidated list of bug fixes shipped across all harijiPA releases, organized by version and platform."
+icon: "bug"
+---
+
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
+- **MCP Connections**: An expired MCP session reconnects, OAuth sign-ins keep working after the token expires, and a connect link opened from a chat app works without signing in to harijiPA first.
+- **Background Work**: A finished background result always reaches your chat, Stop ends the run, and a stalled model is replaced by another instead of hanging the chat.
+- **Calendar Triggers**: "N minutes before" triggers fire N minutes before the event, not 10.
+- **No Runaway Todos**: Repeated unread-page alerts, duplicate meeting fires and runaway todo workflows are fixed. A recurring todo that's waiting on you stops repeating until you answer.
+- **Browser Tasks**: An approved browser task runs, form tasks finish the form and message you once, and the live view works behind any proxy.
+- **Payments**: Dodo checkout stays inside the app, and a payer is never left without their plan.
+- **Calendar, Gmail and Notion**: A deleted event reads as not found, the primary calendar is read correctly, Gmail drafts read back correctly, and Notion databases and meeting notes load.
+- **Reliability**: Requests are still rate limited during a Redis outage instead of all failing, an overdue scheduled job runs right away, and very long conversations keep working.
+
+## [Web v0.27.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.27.0)
+- **Checkout**: The payment window stays in the app and shows wallets first.
+- **Connect Cards**: A connect link says what it connects, and a run shows one connect card instead of several.
+- **Stale Tabs**: A tab left open across an update recovers instead of showing an error.
+- **Public Pages**: A published integration or workflow page updates the moment it changes, and the 404 page is styled again.
+
+## [Desktop v0.9.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.9.0)
+- **Security Updates**: Picked up the latest npm security fixes.
+
+## [Bots v2.0.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v2.0.0)
+- **Photos Arrive as Photos**: Images reach Telegram and WhatsApp the way a person would send them, and a brief's image no longer arrives as a stray download.
+- **Reactions After a Restart**: A reaction the bot hadn't placed yet is placed once after a restart.
+- **Long Replies**: A long one-line code block no longer loops in the live preview, and large replies stream without slowing down.
+- **Unlinked Accounts**: Unlinking a platform account ends its bot sessions.
+
+## [CLI v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.8.0)
+- **Safer Device Pairing**: `gaia connect` checks that it's talking to harijiPA before pairing a device.
+
+</Update>
+
+<Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.25.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.25.0)
+- **Uploads in an Existing Chat**: Files uploaded inside a chat are attached to it again, so harijiPA reads the real file instead of a one-line description.
+- **Send Files Without Text**: A message with only attachments now gets a reply instead of an error.
+- **No Lost Turns**: Your message is saved as soon as a turn starts, and asking for the same reminder twice returns the one you already have.
+- **Doubled Replies**: A model call that failed and retried no longer shows its text twice.
+- **Stuck Bot Chats**: A bot conversation holding one very long reply answered every new message with an error; those chats work again, and replies no longer fill up with message-break markers.
+- **"Already On It" When Nothing Was Running**: harijiPA now knows whether its background work is really running, so a retry actually runs.
+- **Stop Means Stop**: Stopping a task also stops the background subagents it started.
+- **Missing Integrations**: An integration that no longer exists no longer replaces your answer with "I couldn't write up the result", and asking for an unconnected app gets one clear answer instead of a retry loop.
+- **Inbox Desk Reads the Primary Inbox**: The desk fetched nothing and reported "nothing new"; it now reads new mail in your Primary inbox.
+- **MCP Tools**: Tools whose arguments start with an underscore receive them, and an MCP tool named like one of harijiPA's own is renamed instead of hidden.
+- **Faster Signup**: Signing up no longer waits on the welcome email, which could stall it for over a minute.
+- **Tracked Todos Close Themselves**: A tracked todo completes when its work is clearly resolved, and adding two watches at once no longer fails with "Try again".
+- **Security Fixes**: Chat, upload and session routes return 404 for a conversation you don't own, and a tool no longer runs when a check before it, including the approval gate, fails.
+
+## [Web v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.26.0)
+- **One Broken Card, Not a Blank Chat**: A tool card that fails to render shows "This part couldn't be displayed" instead of replacing the whole conversation with an error page.
+- **Reaction Turns Keep Their Cards**: When harijiPA answered with only a reaction, the turn's tool cards vanished; they stay now.
+- **Dollar Signs**: A single `$` renders as a dollar sign, not math.
+- **Connect Links From Chat Apps**: A connect link opened from Telegram reaches a Continue step, so a link preview can no longer use it up.
+- **Onboarding Errors**: A failed submit shows an inline error with a Try again button instead of retrying in the background.
+- **Custom Schedules**: A workflow with a cron the presets can't express opens in Custom mode showing the exact schedule, instead of "Every Day at 9:00 AM".
+- **Todos Page**: The todos list loads faster and no longer starts blank.
+
+## [Desktop v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.8.0)
+- **Security Fixes**: Picked up the monorepo-wide Node.js security update.
+
+## [Mobile v0.9.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.9.0)
+- **Dollar Signs**: A single `$` renders as a dollar sign, not math.
+- **Reaction Turns Keep Their Cards**: Tool cards no longer disappear from a turn harijiPA answered with a reaction.
+
+## [Bots v1.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.8.0)
+- **Approvals You Can Answer**: The approval prompt asks you to reply YES or NO, since chat apps have no approval button.
+- **Stuck Chats**: A conversation holding one very long reply works again.
+
+</Update>
+
+<Update label="Sep 13, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.23.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.23.0)
+- **Google Calendar in Chat**: Fetching events, day summaries and finding or creating events had been returning nothing; they work again, including "what's on my calendar?".
+- **Meeting Workflows**: Calendar-triggered workflows like meeting reminders and briefings failed before starting for users with tracked todos; they run again.
+- **One Chat Per DM**: A bot DM is one conversation on every platform, so harijiPA can see the briefing it just sent when you ask about it.
+- **No Charge for Discarded Answers**: You were billed for a hidden second reply harijiPA sent only to warm the model's cache. That replay is gone, and each conversation now stays on one model provider so it keeps reading from the cache.
+- **Handoffs With Other App Names**: A Gmail draft that mentioned another service, like a github.com link, no longer gets rejected.
+- **Cleaner Workflow Instructions**: Workflows harijiPA creates for you no longer start their instructions with a copy of their schedule.
+- **Your Profile Stays Intact**: A memory check could overwrite your profile with a placeholder; it now keeps the original instead.
+- **Hourly Digests**: One oversized todo no longer stops everyone's dormant and expired todo digest.
+
+## [Web v0.24.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.24.0)
+- **Missing Styles**: Buttons, the sidebar, dropdowns, modals and switches had lost much of their styling in production; it's back.
+- **Notifications Page**: Fixed the empty-state scrollbar, a banner you couldn't dismiss, mismatched tabs, the flicker on marking one read, and "mark all as read" only covering what was loaded.
+- **Canvas Viewer**: Opening a second todo's canvas.md no longer shows the previous todo's.
+
+## [Desktop v0.7.1](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.7.1)
+- **The App Opens Again**: Fixed the splash screen and window lifecycle that kept the desktop app from opening.
+
+## [Mobile v0.8.1](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.8.1)
+- **Component Styles**: The app's styles now come from its own copy of HeroUI Native, the same fix that restored missing styling on the web.
+
+## [Bots v1.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.7.0)
+- **One DM, One Conversation**: Your DM with harijiPA is one conversation on every platform, so a reply to a briefing has its context and `/new` resets cleanly.
+
+</Update>
+
+<Update label="Aug 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.22.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.22.0)
+- **Reminders Search**: Searching your reminders failed on every call; it works again.
+- **Email Triggers Don't Stampede**: A busy inbox now batches into a single agent run instead of one run per message, which previously burned a day's usage in minutes.
+- **Quiet Background Runs**: Scheduled workflow runs no longer email you about hitting a limit, and no longer run before you've finished onboarding.
+- **Workflow Reset**: Resetting a system workflow to its default now actually uses the new prompt instead of quietly running the old one.
+- **Reliable Scheduled Workflows**: Scheduled runs reschedule correctly and no longer fail on tool results that couldn't be serialized.
+- **Failed Runs Are Reported as Failed**: A workflow run that errored used to be recorded as a success, which meant broken workflows kept firing forever instead of being retired.
+- **No More Stray Markers in Replies**: The internal marker harijiPA uses to split a long answer into separate messages sometimes reached you as literal text; every outbound path now runs through one parser.
+- **The Worker Acts on What You Asked**: Longer tasks are handed to the background agent using your original wording, instead of a paraphrase that could drift from the request.
+- **Unconnected Integrations**: Asking about an app you haven't connected now returns a clear message instead of an error.
+- **Calendars With Special Characters**: Calendar and event IDs are URL-encoded everywhere, fixing 404s on calendars whose IDs contain special characters.
+- **Sandbox Resume**: Resuming a code sandbox that had been evicted no longer 404s.
+- **Memory Hygiene**: A memory is only retired when a newer one genuinely restates it, so facts about you stop disappearing.
+- **No Internal Paths in Replies**: harijiPA no longer leaks internal server file paths into its answers.
+- **Platform Results Are Continuable**: Results delivered to a linked platform are now recorded in the conversation, so you can reply and keep going.
+- **Security Fixes**: Audited SSRF, IDOR, auth, and webhook findings across the codebase were remediated, along with 192 of 196 outstanding dependency advisories.
+
+## [Web v0.23.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.23.0)
+- **Failures Are Visible**: When the model fails, the chat now says so instead of stalling, and it stops piling retry on retry.
+- **Notifications**: The notification list honours its limit, drops dead routes, and runs off one hook instead of two that disagreed.
+- **Workflow Icons**: Cards now render the icon you picked for a workflow.
+- **Canvas Documents**: The canvas document viewer 404'd on every open; it loads again.
+- **Landing Pages**: Fixed an infinite prefetch loop and a navbar hydration mismatch on production landing pages.
+- **Recovering From Stale Assets**: A deploy mid-session no longer leaves you on a broken route — the app reloads the route instead.
+- **Private Browsing**: When the browser refuses to open the local database the chat history is cached in — a private window, or hardened privacy settings — that layer quietly turns itself off instead of breaking the page.
+- **Search Listings**: Page titles are single-brand, utility pages are noindexed, and the sitemap reports honest signals.
+- **Texting harijiPA on a Non-Apple Device**: The iMessage page now shows the number to text instead of a deep link only Apple devices could open.
+
+## [Mobile v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.8.0)
+- **Chat Streaming and Sync**: Fixed streaming correctness, brought markdown rendering to parity with the web app, and repaired conversation sync so threads match across devices.
+
+## [Desktop v0.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.6.0)
+- **Links Open Where They Should**: A link to another site now opens in your normal browser instead of taking over the app window, and links using a non-web scheme are refused rather than handed to the operating system.
+- **Security Fixes**: Picked up the monorepo-wide security and dependency remediations.
+
+## [Bots v1.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.6.0)
+- **Whole Replies, Every Time**: Long answers are no longer truncated or split into lost bubbles — every platform now uses one message splitter.
+- **Long Turns Stay Connected**: The bot connection survives a slow turn behind a proxy instead of dropping the reply.
+- **Usage Counts Everywhere**: Messages sent through a bot now count against your plan the same way web chat does, and hitting the limit hands you a working upgrade link instead of telling you to go find the web app.
+- **Fewer Dropped Turns**: Fixed an authentication mismatch that made almost every bot message retry before it went through.
+
+</Update>
+
+<Update label="Jun 30, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+## [Web v0.22.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.22.0)
+- **Reliable Attachments**: Sending is now blocked until composer attachments finish uploading, so images are never dropped by sending mid-upload.
+- **Workflow Trigger Options**: Restored the trigger-option dropdowns in the workflow builder.
+- **Planning Header**: The chat planning header now shows an integration's name instead of its internal id.
+- **Readable Links**: Links inside your own chat bubbles are now legible.
+- **Notifications**: Fixed the notification tool's schema and UI.
+
+## [Desktop v0.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.5.0)
+- **Logout Routing**: Logging out now returns you to the desktop login screen instead of the landing page.
+
+## [Bots v1.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.5.0)
+- **Cross-Platform Overhaul**: An end-to-end pass across Discord, Slack, Telegram, and WhatsApp improved markdown rendering, streaming, media handling, and account-linking. Notably, Discord DMs are no longer silently dropped after the bot restarts.
+
+</Update>
+
+<Update label="Jun 21, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+## [API v0.20.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.20.0)
+
+- **MCP Connections**: Migrated OAuth to the official SDK with more reliable auth detection, dynamic registration, and a smoother post-connect flow, plus repaired marketplace data.
+- **Integrations**: Unified per-user cache invalidation so connected integrations are discovered consistently by the agent.
+- **Agent Reliability**: Clearer agent prompting for more reliable generated UI and result surfacing, with subagent conversation history now persisted across turns.
+- **Code Sandbox**: Repaired the sandbox lifecycle and native files API, and hardened the coding tools.
+- **Background Worker**: The ARQ worker now rides out JuiceFS stalls instead of wedging, and the embedding sidecar uses less memory.
+
+## [Web v0.21.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.21.0)
+
+- **Smoother Streaming**: Reworked chat markdown rendering to remove per-token re-render lag and keep long, streaming answers fast.
+- **Reliable Retry**: Retrying a message now works without a page reload.
+- **Responsive Landing & Pricing**: Landing and pricing pages now lay out correctly on smaller screens.
+- **Desktop Downloads**: Download buttons resolve straight to the latest desktop release.
+
+## [Mobile v0.6.1](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.6.1)
+
+- **Agent Reliability**: Picked up the clearer agent prompting for more reliable generated UI and result surfacing.
+
+## [Bots v1.4.1](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.4.1)
+
+- **WhatsApp Delivery**: Falls back to a template message whenever a free-form send fails, so replies still get through.
+
+</Update>
+
+<Update label="Jun 13, 2026" description="API, Web, Mobile, Bots, CLI">
+
+## [API v0.18.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.18.0)
+- **Overdue Reminders**: Reminders that fell past due are now settled and re-armed correctly instead of being skipped.
+- **Disconnected Integrations**: Logged-in users are no longer shown a login prompt when an integration simply needs reconnecting.
+- **MCP Connections**: More resilient MCP sessions with transparent reconnects and instant OAuth.
+- **Web Research**: Prevented fabricated URLs in web search and improved deep research result quality.
+- **Workflows and Todos**: Fixes across workflow execution, recurrence, and tracked todos.
+- **Security**: Patched six high-confidence vulnerabilities found during a security audit.
+
+## [Web v0.19.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.19.0)
+- **Integration Reconnect**: Logged-in users no longer see a login modal when an integration needs reconnecting.
+- **Workflow Schedules**: Schedule chips on workflow cards now show times in your own timezone.
+- **Desktop Downloads**: Download links now always resolve to the latest desktop release.
+
+## [Mobile v0.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.6.0)
+- **Android Stability**: Fixed an audio playback crash on Android.
+
+## [Bots v1.4.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.4.0)
+- **WhatsApp Polish**: A more reliable typing indicator and welcome message.
+- **Long Messages**: Long replies are split cleanly across multiple message bubbles.
+
+## [CLI v0.3.1](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.3.1)
+- **Self-Hosting Reliability**: Fixes for self-host setup and non-interactive terminals, uncovered during end-to-end VM testing.
+
+</Update>
+
+<Update label="Apr 5, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.17.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.17.0)
+- **Billing Address Country**: You can now edit the billing address country on the payments page.
+- **Backend Stability**: Resolved an issue that could cause brief service interruptions under heavy load.
+- **Web Crawl Reliability**: Improved timeout handling and batching when agents crawl web pages, reducing failures on large sites.
+- **MCP Connection Recovery**: MCP connections now automatically refresh expired tokens and display clear status messages when re-authentication is needed.
+- **Research Tool Caching**: Fixed caching and validation in the research tool so repeated queries return consistent results.
+
+## [Web v0.18.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.18.0)
+- **Billing Address Country**: Country field on the billing address form is now editable.
+- **Todo Sidebar**: Fixed an issue where the sidebar would not close after deleting the last todo in a filtered view.
+- **Toast Overflow**: Long toast notification titles no longer overflow their container.
+
+## [Desktop v0.3.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.3.0)
+- **Server URL Handling**: Fixed an edge case where the app could fail to connect when running outside the packaged environment.
+
+</Update>
+
+<Update label="Feb 27, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.16.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.16.0)
+- **Google OAuth Production Settings**: Added missing client ID and secret to ProductionSettings for Google OAuth flows
+- **Dockerfile Ownership and Permissions**: Corrected file ownership for the libs directory so setuptools can create package metadata
+- **Explore Workflow Payload Hardening**: Fixed payload handling for the description/prompt split in explore workflows
+- **Deployment Script Updates**: Improved service verification and environment setup in deployment configurations
+
+## [Web v0.17.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.17.0)
+- **LazyMotionProvider for Animations**: Wrapped Navbar and main content in a lazy-loaded Framer Motion provider, reducing initial bundle size
+- **SEO Consolidation**: Unified crawl and index signals across all pages, removing SEO drift and conflicting directives
+- **Icon Consistency in Calendar**: Replaced ad-hoc icon components with the standard Chevron component in Calendar and DateTimePicker
+- **Base URL Refactor**: Migrated all base URL references to use siteConfig for consistency across environments
+
+## [Desktop v0.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.2.0)
+- **Server Shutdown Reliability**: Fixed graceful shutdown behavior and refined login UI styling
+- **Safer Protocol Registration on Linux**: Replaced execSync with spawnSync to prevent shell injection during protocol handler setup
+
+## [CLI v0.2.1](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.2.1)
+- **Dependency Updates**: Updated package dependencies and aligned with new Cloudflare configuration
+
+</Update>
+
+<Update label="Feb 23, 2026" description="API, Web, Bots, CLI">
+
+## [API v0.15.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.15.0)
+- **User ID Fallback**: Added user ID fallback from metadata in handoff and retrieval nodes, preventing orphaned conversations
+- **Subagent Web Search**: Resolved KeyError in subagent web search tool and OpenRouter credit handling
+- **MCP OAuth Validation**: Raises a clear error when OAuth tokens are missing in the MCP client instead of failing silently
+
+## [Web v0.16.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.16.0)
+- **Bot Deployment Audit**: Fixed deployment, security, and functional issues uncovered during the comprehensive bot audit
+- **CLI Polish**: Minor UX improvements to CLI-related pages and documentation flows
+
+## [Bots v1.1.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.1.0)
+- **Public Context Restriction**: Bots now restrict context to public information only, stripping mentions and enforcing rate limit feedback
+- **Security and Deployment Audit**: Comprehensive fixes for deployment scripts, authentication flows, and functional regressions across all three bots
+- **Discord Timeout Fix**: Resolved timeout issues in Discord bot responses by deferring long-running interactions
+- **Streaming Thinking Removal**: Removed visible "thinking..." indicator from Discord streaming responses
+- **Docker Image Tags**: Fixed missing image tags and corrected Docker build commands for all three bot images
+
+## [CLI v0.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.2.0)
+- **Graceful Shutdown**: Added SIGINT and SIGTERM handlers across all commands to prevent orphaned processes
+- **Input Timeout**: Optional timeout on interactive prompts to prevent infinite hangs in CI or unattended runs
+- **Port Validation**: Port numbers are now validated to the 1-65535 range before use
+- **Windows PATH Detection**: Multi-package-manager PATH detection and Windows support for cross-platform compatibility
+- **Log Buffer Memory**: Extracted log buffer sizes to shared constants, reducing memory pressure in long-running sessions
+- **React Key Stability**: Improved LogWindow component key stability to reduce unnecessary re-renders during streaming
+
+</Update>
+
+<Update label="Feb 16, 2026" description="API, Web, Mobile, Desktop">
+
+## [API v0.14.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.14.0)
+- **Webhook idempotency** for DodoPayments, preventing duplicate processing of already-handled events
+- **Timezone-aware scheduled tasks** that reschedule past-due jobs instead of triggering Redis PSETEX errors
+- **MCP namespace normalization** resolving schema breakage and connection failures with PostHog and Twitter integrations
+- **Integration sidebar** fixes for display names and MCP-related rendering issues
+
+## [Web v0.15.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.15.0)
+- **Sidebar layout** adjusted for improved responsiveness across screen sizes
+- **User reference** resolution fix preventing broken profile lookups
+
+## [Desktop v0.1.1](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.1.1)
+- **Release workflow** updated to correctly handle desktop-v tags and extract version numbers during CI builds
+
+</Update>
+
+<Update label="Feb 1, 2026" description="API, Web">
+
+## [API v0.13.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.13.0)
+- **Subagent Stream Cancellation**: Users can now cancel long-running subagent and executor streams mid-flight instead of waiting for completion
+- **Integration Auth Data Sync**: Mismatches between stored integration documents and MCP config for auth requirements are detected and auto-corrected
+- **Build Workflow Project Detection**: Fixed affected-project checks in CI and added missing project type to the API configuration
+
+## [Web v0.14.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.14.0)
+- **Chat Message Ordering**: Assistant messages are timestamped 1 ms after the user message, guaranteeing correct chronological order in history
+- **Integration Connection Rollback**: Failed OAuth connections now roll back stored credentials and invalidate the cache instead of leaving stale state
+- **Model Picker Error Handling**: Selecting an unavailable model returns a structured upgrade-required error and reverts the picker to the previous selection
+
+</Update>
+
+<Update label="Jan 29, 2026" description="API, Web, Mobile">
+
+## [API v0.12.1](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.12.1)
+- Fixed streaming issues causing dropped or duplicated messages
+- Resolved "no tool results" error when agent tools returned empty responses
+- Fixed mobile redirect URI to use settings configuration instead of hardcoded values
+- Temporarily disabled auto-loading of tools in production to prevent startup failures
+
+## [Web v0.13.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.13.0)
+- Fixed duplicate voice messages caused by race condition on call end
+- Resolved audio bar visualizer sensitivity bug producing erratic waveform rendering
+- Fixed streaming issues causing incomplete or stalled message delivery
+
+## [Mobile v0.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.2.0)
+- Fixed page stacking when selecting chats by using navigation replacement instead of push
+- Improved push notification token management and error handling
+- Resolved audio bar visualizer sensitivity bug
+
+</Update>
+
+<Update label="Dec 21, 2025" description="API, Web, Mobile, Desktop">
+
+## [API v0.12.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.12.0)
+- **Workflow generation from todos**: Fixed workflow step generation that broke when creating workflows from todo items
+
+</Update>

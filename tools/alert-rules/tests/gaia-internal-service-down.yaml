@@ -1,0 +1,43 @@
+# gaia-internal-service-down — fires when any internally probed service fails.
+#
+# Multi-dimensional: only the failing instance alerts. The noData path (no
+# probe_success series at all) is Grafana-only via noDataState: Alerting.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-internal-service-down fires only for the instance that reports 0
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox_internal",instance="telegram-bot:3202"}'
+        values: '0x30'
+      - series: 'probe_success{job="blackbox_internal",instance="discord-bot:3200"}'
+        values: '1x30'
+      - series: 'probe_success{job="blackbox_internal",instance="slack-bot:3201"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-internal-service-down
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: availability
+              incident: availability
+              job: blackbox_internal
+              instance: telegram-bot:3202
+            exp_annotations:
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-internal-service-down
+              __dashboardUid__: gaia-containers
+              __panelId__: '1'
+
+  - name: gaia-internal-service-down stays quiet when every instance is up
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox_internal",instance="telegram-bot:3202"}'
+        values: '1x30'
+      - series: 'probe_success{job="blackbox_internal",instance="discord-bot:3200"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-internal-service-down
+        exp_alerts: []

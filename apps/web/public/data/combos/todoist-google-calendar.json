@@ -1,0 +1,73 @@
+{
+  "slug": "todoist-google-calendar",
+  "toolA": "Todoist",
+  "toolASlug": "todoist",
+  "toolB": "Google Calendar",
+  "toolBSlug": "google-calendar",
+  "tagline": "Turn tasks into calendar events and deadlines into time blocks",
+  "metaTitle": "Todoist + Google Calendar Integration: Tasks as Time Blocks",
+  "metaDescription": "Turn Todoist due dates into calendar events, time-block high-priority tasks and capture meeting action items as tasks. harijiPA plans your day. See the setup steps.",
+  "keywords": [
+    "Todoist Google Calendar integration",
+    "Todoist Google Calendar sync",
+    "task to calendar event",
+    "Todoist deadline sync",
+    "time blocking automation",
+    "connect Todoist and Google Calendar"
+  ],
+  "intro": "Todoist captures everything you need to do, and Google Calendar structures when you will do it — but without a connection between them, tasks pile up without time allocated and calendar events get created without linking back to the underlying work. The result is a schedule that doesn't reflect reality and a task list that never shrinks.\n\nharijiPA connects the two so your commitments and your time stay in sync. When you add a task with a due date in Todoist, harijiPA can automatically create a corresponding calendar event and block the time needed to complete it. When a meeting ends and action items emerge, harijiPA can capture them as tasks with deadlines derived from the calendar event details.\n\nThis integration is particularly valuable for individuals who plan projects in their task list but struggle to protect calendar time for deep work, and for teams who want every project deadline reflected on a shared calendar so capacity is visible at a glance.",
+  "useCases": [
+    {
+      "title": "Auto-create calendar events from Todoist due dates",
+      "description": "Whenever you set a due date on a task, harijiPA creates a matching calendar event, letting you see your workload alongside meetings without manual duplication."
+    },
+    {
+      "title": "Time-block high-priority tasks",
+      "description": "harijiPA scans your inbox for priority-1 tasks and reserves focused work blocks on the calendar, protecting uninterrupted time before your day fills up with meetings."
+    },
+    {
+      "title": "Capture meeting action items as Todoist tasks",
+      "description": "After a calendar event ends, harijiPA prompts you to log action items and creates them as tasks assigned to the relevant project with the agreed deadline."
+    },
+    {
+      "title": "Daily planning digest",
+      "description": "Each morning harijiPA cross-references your due-today list with your calendar schedule and sends a combined briefing so you can re-prioritize before the day starts."
+    },
+    {
+      "title": "Project deadline milestones on shared calendar",
+      "description": "harijiPA mirrors project milestones onto a shared calendar so every team member can see upcoming deadlines without needing access to the project."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Todoist and Google Calendar to harijiPA",
+      "description": "Authenticate both accounts in harijiPA's integration settings using OAuth. harijiPA only requests the scopes it needs: task read/write on one side and event read/write on the other."
+    },
+    {
+      "step": "Configure your sync preferences",
+      "description": "Tell harijiPA which projects to watch, how much time to block per task priority, and which calendar to write events to. Use plain language to describe your rules."
+    },
+    {
+      "step": "harijiPA keeps tasks and calendar in sync automatically",
+      "description": "From that point on, harijiPA monitors both tools in real time, creating events when tasks are added, updating times when deadlines shift, and flagging conflicts before they become problems."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Will harijiPA create duplicate events if I update a Todoist task's due date?",
+      "answer": "No. harijiPA tracks the link between each task and its calendar event. When a due date changes, it updates the existing event rather than creating a new one."
+    },
+    {
+      "question": "Can I choose which projects sync to the calendar?",
+      "answer": "Yes. During setup you specify exactly which projects or labels trigger calendar event creation. Personal errands and work projects can sync to different calendars."
+    },
+    {
+      "question": "What happens to the Google Calendar event if I complete the task early?",
+      "answer": "harijiPA can optionally mark the event as cancelled or delete it when the linked task is checked off, keeping your calendar free of completed work."
+    },
+    {
+      "question": "Does this work with recurring tasks?",
+      "answer": "Yes. harijiPA recognises recurring tasks and creates recurring events with the same frequency, so weekly reviews and regular check-ins appear on your calendar automatically."
+    }
+  ]
+}

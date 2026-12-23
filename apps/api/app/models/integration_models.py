@@ -1,0 +1,579 @@
+"""
+Integration Models for MCP Marketplace.
+
+This module defines Pydantic models for:
+- Integration catalog (platform + custom MCPs)
+- User integration connections
+- API request/response schemas
+"""
+
+from datetime import UTC, datetime
+from enum import StrEnum
+import secrets
+from typing import Literal, TypedDict, cast
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic.alias_generators import to_camel
+
+from app.constants.integrations import (
+    INTEGRATION_ACCOUNT_ID_PREFIX,
+    ConnectMode,
+    IntegrationStatus,
+    ToolsSetup,
+)
+from app.helpers.slug_helpers import generate_integration_slug
+from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.mcp_config import AuthType, MCPConfig
+from app.models.oauth_models import IntegrationContent, ManagedBy, OAuthIntegration
+
+# One account is live or signed out; only a whole integration can be never signed in.
+IntegrationAccountStatus = Literal[IntegrationStatus.CONNECTED, IntegrationStatus.EXPIRED]
+
+
+def new_account_id() -> str:
+    """Mint harijiPA's own id for a connected account, independent of the provider that holds it."""
+    return f"{INTEGRATION_ACCOUNT_ID_PREFIX}{secrets.token_hex(8)}"
+
+
+class IntegrationAccount(BaseModel):
+    """One account the user linked to an integration; id is harijiPA's, connected_account_id the provider's."""
+
+    id: str = Field(min_length=1)
+    # The provider's handle for the account (a Composio connected account); only provider calls use it.
+    connected_account_id: str
+    # Who the account is on the provider (email, handle, workspace), from the
+    # integration's metadata_config; empty when the provider exposes none.
+    identity: dict[str, str] = Field(default_factory=dict)
+    label: str
+    nickname: str | None = None
+    status: IntegrationAccountStatus = IntegrationStatus.CONNECTED
+    connected_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    expired_at: datetime | None = None
+    expired_reason: str | None = None
+
+    @property
+    def display_name(self) -> str:
+        return self.nickname or self.label
+
+
+class StoredIntegrationTool(BaseModel):
+    """Tool metadata for frontend display (not used by LLM)."""
+
+    name: str
+    description: str | None = None
+
+
+class IntegrationCapability(BaseModel):
+    """One connected integration's tools, as offered to follow-up action generation."""
+
+    name: str
+    tools: list[StoredIntegrationTool] = Field(default_factory=list)
+
+
+class UserIntegrationCapabilities(BaseModel):
+    """Tool names and per-integration capabilities for a user's follow-up suggestions."""
+
+    integration_names: list[str] = Field(default_factory=list)
+    tool_names: list[str] = Field(default_factory=list)
+    capabilities: dict[str, IntegrationCapability] = Field(default_factory=dict)
+    degraded: bool = Field(
+        default=False,
+        description=(
+            "Whether a connected integration was skipped because it could not be "
+            "resolved; such a result is never cached"
+        ),
+    )
+
+
+class McpToolsRollupEntry(BaseModel):
+    """One integration's entry in the global MCP tool roll-up."""
+
+    tools: list[StoredIntegrationTool] = Field(default_factory=list)
+    name: str | None = None
+    icon_url: str | None = None
+
+
+class UserToolNamespaces(BaseModel):
+    """The tool namespaces a user can search, as resolved from their connected integrations."""
+
+    namespaces: set[str] = Field(default_factory=set)
+    degraded: bool = Field(
+        default=False,
+        description=(
+            "Whether a connected integration was skipped because it could not be "
+            "resolved; such a result is never cached"
+        ),
+    )
+
+
+class PublicIntegrationSearchHit(BaseModel):
+    """One semantic-search hit over public integrations (``search_public_integrations``)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    integration_id: str
+    relevance_score: float
+    # Read by retrieve_tools to label its integration: entries; the store does not return it yet.
+    name: str | None = None
+
+
+class IntegrationToolsSlice(BaseModel):
+    """Projected read of just an integration's stored tools."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    tools: list[StoredIntegrationTool] = Field(default_factory=list)
+
+
+class IntegrationToolsRecord(BaseModel):
+    """Projected {integration_id, name, icon_url, tools} for the global MCP tool roll-up."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    integration_id: str
+    name: str | None = None
+    icon_url: str | None = None
+    tools: list[StoredIntegrationTool] = Field(default_factory=list)
+
+
+class ComposioConfigDoc(BaseModel):
+    """Composio configuration stored in MongoDB."""
+
+    auth_config_id: str
+    toolkit: str
+
+
+class Integration(MongoDocument):
+    """
+    Integration document model for MongoDB 'integrations' collection.
+
+    Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime.
+    Custom integrations created by users are stored here.
+
+    Identity is the business key ``integration_id`` (unique index); the Mongo
+    ``_id`` (ObjectId) is incidental and dropped on read.
+    """
+
+    integration_id: str = Field(..., description="Unique identifier for the integration")
+    name: str = Field(..., description="Display name")
+    description: str = Field(..., description="User-facing description")
+    category: str = Field(..., description="e.g., productivity, communication, developer")
+
+    # Management and source
+    managed_by: ManagedBy = Field(..., description="Which system manages the integration")
+    source: Literal["platform", "custom"] = Field(
+        "custom", description="Platform (from code) or custom (user-created)"
+    )
+
+    # Visibility and ownership
+    is_public: bool = Field(False, description="Visible in public marketplace")
+    created_by: str | None = Field(None, description="User ID for custom integrations")
+
+    # Publishing metadata
+    published_at: datetime | None = Field(
+        None, description="When integration was published to marketplace"
+    )
+    clone_count: int = Field(0, description="Number of times this integration was cloned")
+    # Human-readable unique slug, written at publish time (and by the slug backfill);
+    # absent until published. Creator info (name/picture) is not stored here — it is
+    # joined from the users collection at read time (see IntegrationWithCreator).
+    slug: str | None = None
+
+    # Configuration (one of these based on managed_by)
+    mcp_config: MCPConfig | None = None
+    composio_config: ComposioConfigDoc | None = None
+
+    # Legacy top-level auth mirror: mcp_config is authoritative, these duplicate
+    # its flags for older documents (IntegrationResolver reconciles and self-heals
+    # drift). Defaults match the historical .get("requires_auth"/"auth_type") reads.
+    requires_auth: bool = False
+    auth_type: AuthType | None = None
+
+    # Frontend display metadata
+    tools: list[StoredIntegrationTool] = Field(
+        default_factory=list, description="Tool list for frontend display only"
+    )
+    icon_url: str | None = Field(None, description="Favicon URL fetched from MCP server subdomain")
+    display_priority: int = Field(0, description="Higher priority shows first")
+    is_featured: bool = Field(False, description="Show in featured section")
+
+    # LLM-generated marketplace detail content (use cases, how-it-works, FAQs).
+    # Generated at publish time; absent until then (frontend falls back to generic copy).
+    content: IntegrationContent | None = None
+
+    # Timestamps
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime | None = None
+
+    @field_validator("clone_count", mode="before")
+    @classmethod
+    def coerce_clone_count(cls, v: int | None) -> int:
+        """Coerce None to 0 for clone_count."""
+        return v if v is not None else 0
+
+    model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
+
+
+class IntegrationUpdate(BaseModel):
+    """Typed ``$set`` surface for a custom integration edit.
+
+    Mirrors exactly the fields ``update_custom_integration`` writes; ``updated_at``
+    is passed explicitly because the repository does not auto-stamp this collection.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    description: str | None = None
+    is_public: bool | None = None
+    mcp_config: MCPConfig | None = None
+    updated_at: datetime | None = None
+
+
+class CreatorInfo(BaseModel):
+    """Creator name/picture joined from the users collection in marketplace aggregations."""
+
+    name: str | None = None
+    picture: str | None = None
+
+
+class IntegrationWithCreator(Integration):
+    """An integration enriched with joined creator info — the typed result of the
+    creator-lookup aggregations (public detail + community listings)."""
+
+    creator: CreatorInfo | None = None
+
+
+class UserIntegration(BaseModel):
+    """
+    User integration document model for MongoDB 'user_integrations' collection.
+
+    Tracks which integrations a user has added to their workspace
+    and their connection status.
+    """
+
+    user_id: str = Field(..., description="User's MongoDB ObjectId as string")
+    integration_id: str = Field(..., description="Reference to integration")
+    status: IntegrationStatus = Field(
+        IntegrationStatus.CREATED,
+        description=(
+            "'created' = added but not authenticated, 'connected' = ready to use, "
+            "'expired' = was connected but the upstream grant died"
+        ),
+    )
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    connected_at: datetime | None = Field(None, description="When OAuth/auth was completed")
+
+    model_config = ConfigDict(json_encoders={datetime: lambda v: v.isoformat()})
+
+
+class ConnectStep(BaseModel):
+    """A connect connect_integration starts; account is the expired one a reconnect signs back in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    mode: ConnectMode
+    account: IntegrationAccount | None = None
+
+
+class ConnectKind(StrEnum):
+    """What connecting an integration by name came to."""
+
+    # Nothing to do: the integration is added and signed in.
+    ALREADY_CONNECTED = "already_connected"
+    # The user must sign in: carries the integration, mode and account for the connect card.
+    NEEDS_CONNECTION = "needs_connection"
+    # No sign-in starts and the message says why (account limit, which account, one account only).
+    NOT_STARTED = "not_started"
+    NEEDS_SERVER_URL = "needs_server_url"
+    REJECTED = "rejected"
+    CUSTOM_CONNECTED = "custom_connected"
+    # Saved but the first connect failed; it can be retried.
+    CUSTOM_FAILED = "custom_failed"
+
+
+class ConnectOutcome(BaseModel):
+    """What connect-by-name decided, for the tool layer to present.
+
+    Never carries a secret or an OAuth URL: those are collected by the secure connect card.
+    """
+
+    kind: ConnectKind
+    integration_name: str
+    message: str
+    integration_id: str | None = None
+    tools_count: int | None = None
+    mode: ConnectMode = ConnectMode.CONNECT
+    account: IntegrationAccount | None = None
+
+
+class UserIntegrationDocument(UserScopedDocument):
+    """Storage model for the ``user_integrations`` collection — one document per
+    ``(user_id, integration_id)`` (unique index). The Mongo ``_id`` (ObjectId) is
+    incidental; access is always by the business pair."""
+
+    integration_id: str
+    status: IntegrationStatus = IntegrationStatus.CREATED
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    connected_at: datetime | None = None
+    expired_at: datetime | None = None
+    expired_reason: str | None = None
+    # The post-connect tool discovery of an MCP; None when no connect ever reported one.
+    tools_setup: ToolsSetup | None = None
+    # Composio integrations only: every connected account, oldest first, and the
+    # harijiPA id of the one tools act as when the caller names none.
+    accounts: list[IntegrationAccount] = Field(default_factory=list)
+    primary_account_id: str | None = None
+
+    def find_account(self, account_id: str) -> IntegrationAccount | None:
+        """The account harijiPA knows by account_id."""
+        return next((a for a in self.accounts if a.id == account_id), None)
+
+    def find_provider_account(self, connected_account_id: str) -> IntegrationAccount | None:
+        """The account the provider knows by connected_account_id (webhooks, callbacks, errors)."""
+        return next(
+            (a for a in self.accounts if a.connected_account_id == connected_account_id), None
+        )
+
+
+class UserIntegrationUpdate(BaseModel):
+    """Typed ``$set`` fields for a user-integration record (the auth transition)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: IntegrationStatus | None = None
+    connected_at: datetime | None = None
+    expired_at: datetime | None = None
+    expired_reason: str | None = None
+
+
+class AddUserIntegrationRequest(BaseModel):
+    """Request to add an integration to user's workspace."""
+
+    integration_id: str = Field(..., description="ID of integration to add")
+
+
+class CreateCustomIntegrationRequest(BaseModel):
+    """Request to create a custom MCP integration."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    # default= (not positional) so mypy's pydantic plugin treats these as
+    # optional at construction — callers may omit them.
+    description: str | None = Field(default=None, max_length=500)
+    category: str = Field(default="custom")
+    server_url: str = Field(..., description="MCP server URL")
+    requires_auth: bool = Field(default=False)
+    auth_type: Literal["none", "oauth", "bearer"] | None = Field(default=None)
+    is_public: bool = Field(default=False)
+    bearer_token: str | None = Field(default=None)
+
+
+class UpdateCustomIntegrationRequest(BaseModel):
+    """Request to update a custom integration (partial update)."""
+
+    name: str | None = Field(None, min_length=1, max_length=100)
+    description: str | None = Field(None, min_length=1, max_length=500)
+    server_url: str | None = None
+    requires_auth: bool | None = None
+    auth_type: Literal["none", "oauth", "bearer"] | None = None
+    is_public: bool | None = None
+
+
+class IntegrationResponse(BaseModel):
+    """Integration details for API responses."""
+
+    model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
+
+    integration_id: str
+    name: str
+    description: str
+    category: str
+    managed_by: ManagedBy
+    source: Literal["platform", "custom"]
+    is_featured: bool
+    display_priority: int
+
+    # Config details (optional, depends on managed_by)
+    requires_auth: bool = False
+    auth_type: Literal["none", "oauth", "bearer"] | None = None
+
+    # Tool metadata for frontend display
+    tools: list[StoredIntegrationTool] = Field(default_factory=list)
+
+    # Icon URL for custom integrations (favicon from MCP server)
+    icon_url: str | None = None
+
+    # Custom integration fields
+    is_public: bool | None = None
+    created_by: str | None = None
+
+    # Publishing metadata (for public integrations)
+    published_at: datetime | None = None
+    clone_count: int = 0
+    slug: str | None = None
+    # Creator info (populated via aggregation from users collection)
+    creator: dict[str, str | None] | None = None
+
+    @field_validator("clone_count", mode="before")
+    @classmethod
+    def coerce_clone_count(cls, v: int | None) -> int:
+        """Coerce None to 0 for clone_count."""
+        return v if v is not None else 0
+
+    @classmethod
+    def from_integration(cls, integration: Integration) -> "IntegrationResponse":
+        """Convert Integration model to response."""
+        requires_auth = False
+        auth_type = None
+
+        if integration.mcp_config:
+            requires_auth = integration.mcp_config.requires_auth
+            auth_type = integration.mcp_config.auth_type or ("oauth" if requires_auth else "none")
+
+        # Compute slug at runtime (not stored in DB)
+        slug = generate_integration_slug(
+            name=integration.name,
+            category=integration.category,
+        )
+
+        return cls(
+            integration_id=integration.integration_id,
+            name=integration.name,
+            description=integration.description,
+            category=integration.category,
+            managed_by=integration.managed_by,
+            source=integration.source,
+            is_featured=integration.is_featured,
+            display_priority=integration.display_priority,
+            requires_auth=requires_auth,
+            auth_type=auth_type,
+            tools=integration.tools,
+            icon_url=integration.icon_url,
+            is_public=integration.is_public,
+            created_by=integration.created_by,
+            published_at=integration.published_at,
+            clone_count=integration.clone_count or 0,
+            slug=slug,
+        )
+
+    @classmethod
+    def from_oauth_integration(cls, oauth_int: OAuthIntegration) -> "IntegrationResponse":
+        """Convert OAuthIntegration from config to response."""
+        requires_auth = False
+        auth_type = None
+
+        if oauth_int.mcp_config:
+            requires_auth = oauth_int.mcp_config.requires_auth
+            auth_type = "oauth" if requires_auth else "none"
+        elif oauth_int.composio_config:
+            requires_auth = True
+            auth_type = "oauth"
+
+        return cls(
+            integration_id=oauth_int.id,
+            name=oauth_int.name,
+            description=oauth_int.description,
+            category=oauth_int.category,
+            managed_by=oauth_int.managed_by,
+            source="platform",
+            is_featured=oauth_int.is_featured,
+            display_priority=oauth_int.display_priority,
+            requires_auth=requires_auth,
+            auth_type=cast(AuthType, auth_type) if auth_type else None,
+            tools=[],  # Platform tools are loaded live, not stored
+            slug=oauth_int.id,  # Platform integrations use ID as slug
+        )
+
+
+class UserIntegrationResponse(BaseModel):
+    """User integration with hydrated integration details."""
+
+    model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
+
+    integration_id: str
+    status: IntegrationStatus
+    created_at: datetime
+    connected_at: datetime | None = None
+    expired_at: datetime | None = None
+    tools_setup: ToolsSetup | None = None
+
+    # Hydrated integration details
+    integration: IntegrationResponse
+
+
+class MarketplaceResponse(BaseModel):
+    """Response for marketplace listing."""
+
+    featured: list[IntegrationResponse] = Field(default_factory=list)
+    integrations: list[IntegrationResponse] = Field(default_factory=list)
+    total: int = 0
+
+
+class UserIntegrationsListResponse(BaseModel):
+    """Response for user's integrations listing."""
+
+    integrations: list[UserIntegrationResponse] = Field(default_factory=list)
+    total: int = 0
+
+
+class ConnectIntegrationRequest(BaseModel):
+    """Request to connect an integration."""
+
+    redirect_path: str = Field(
+        default="/integrations",
+        description="Frontend path to redirect after OAuth completes",
+    )
+    bearer_token: str | None = Field(None)
+
+
+class ConnectIntegrationResponse(BaseModel):
+    """
+    Unified response for integration connection.
+
+    Frontend handles response based on status:
+    - connected: Integration is ready to use
+    - redirect: OAuth required, frontend should redirect to url
+    - error: Connection failed
+    """
+
+    status: Literal["connected", "redirect", "error"]
+    integration_id: str
+    message: str | None = None
+
+    # For status="connected"
+    tools_count: int | None = None
+
+    # For status="redirect"
+    redirect_url: str | None = None
+
+    # For status="error"
+    error: str | None = None
+
+
+# TypedDicts for integration tool LLM responses
+
+IntegrationFindSource = Literal["platform", "custom", "public", "composio"]
+IntegrationFindStatus = IntegrationStatus | Literal["not_connected", "not_added", "needs_setup"]
+
+
+class FoundIntegration(TypedDict):
+    """One `find_integrations` hit. `not_added` marks public/Composio hits the
+    user does not have yet; for `composio` hits `id` is the toolkit slug."""
+
+    id: str
+    name: str
+    description: str
+    category: str
+    source: IntegrationFindSource
+    status: IntegrationFindStatus
+    slug: str | None
+    icon_url: str | None
+
+
+class FindIntegrationsResult(TypedDict):
+    """Result of `find_integrations`: the user's own integrations first (connected
+    first), then marketplace and Composio hits they could add."""
+
+    integrations: list[FoundIntegration]
+    truncated: bool
+    query: str

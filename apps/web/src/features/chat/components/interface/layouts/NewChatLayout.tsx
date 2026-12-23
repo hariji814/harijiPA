@@ -1,0 +1,69 @@
+import type React from "react";
+import { useState } from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronUp } from "@/components/shared/icons";
+import { NewChatSection } from "@/features/chat/components/interface/sections/NewChatSection";
+import UseCaseSection from "@/features/use-cases/components/UseCaseSection";
+
+interface NewChatLayoutProps {
+  dummySectionRef: React.RefObject<HTMLDivElement | null>;
+  dragHandlers: {
+    onDragEnter: (e: React.DragEvent<HTMLElement>) => void;
+    onDragOver: (e: React.DragEvent<HTMLElement>) => void;
+    onDragLeave: (e: React.DragEvent<HTMLElement>) => void;
+    onDrop: (e: React.DragEvent<HTMLElement>) => void;
+  };
+  composerProps: {
+    inputRef: React.RefObject<HTMLTextAreaElement | null>;
+    scrollToBottom: () => void;
+    fileUploadRef: React.RefObject<{
+      attachFiles: (files: File[]) => Promise<void>;
+    } | null>;
+    hasMessages: boolean;
+    voiceModeActive: () => void;
+  };
+}
+
+export const NewChatLayout: React.FC<NewChatLayoutProps> = ({
+  dummySectionRef,
+  dragHandlers,
+  composerProps,
+}) => {
+  const [showUseCases, setShowUseCases] = useState(false);
+
+  // A static landing page — plain scrolling, no stick-to-bottom semantics.
+  return (
+    <div className="h-full space-y-20 overflow-y-auto" {...dragHandlers}>
+      <div className="flex w-full flex-col items-center gap-10 px-4 pb-10">
+        <NewChatSection
+          composerProps={composerProps}
+          showUseCases={showUseCases}
+        />
+
+        {!showUseCases && (
+          <GaiaButton
+            shape="pill"
+            tone="dim"
+            className="font-medium"
+            variant="default-soft"
+            onPress={() => setShowUseCases(true)}
+          >
+            Explore Use Cases <ChevronUp />
+          </GaiaButton>
+        )}
+
+        {showUseCases && (
+          <UseCaseSection
+            dummySectionRef={dummySectionRef}
+            setShowUseCases={setShowUseCases}
+            options={{
+              showDescriptionAsTooltip: true,
+              hideUserWorkflows: false,
+            }}
+            columns={3}
+          />
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,81 @@
+{
+  "slug": "hubspot-notion",
+  "toolA": "HubSpot",
+  "toolASlug": "hubspot",
+  "toolB": "Notion",
+  "toolBSlug": "notion",
+  "tagline": "Sync HubSpot CRM data to Notion docs and document deals and customer research",
+  "metaTitle": "HubSpot Notion Integration: Log Deals and Contacts in Notion",
+  "metaDescription": "Create Notion pages from HubSpot deals, sync contacts into Notion databases, and log stage changes automatically. harijiPA keeps both current. See the setup steps.",
+  "keywords": [
+    "HubSpot Notion integration",
+    "HubSpot Notion sync",
+    "CRM knowledge base integration",
+    "connect HubSpot and Notion",
+    "HubSpot Notion automation",
+    "deal documentation Notion"
+  ],
+  "intro": "A HubSpot Notion integration copies CRM records into Notion so deal notes, account research, and pipeline reports sit next to the rest of your team's docs. With harijiPA connected to both apps, you describe the rule once: add new contacts to a database, create a page for each new deal, or log deal stage changes. harijiPA checks the CRM on the schedule you set (hourly, every morning, weekly) and writes the new or changed records into the workspace.\n\nThe direction matters. harijiPA has no HubSpot event trigger, so the sync from the CRM into the workspace runs on a schedule rather than the moment a deal is created, and between runs the pages can be one interval behind. The reverse direction can be event-driven: when a page is added to a database, such as your meeting notes, harijiPA can log it as a note on the matching contact or deal.\n\nIf you need every property mirrored within minutes, a dedicated automation tool such as Zapier or Make is the better fit. harijiPA suits teams that want judgment in the loop: a research page that includes the contact's recent emails, a weekly pipeline summary written as prose, or skipping test and duplicate deals instead of copying everything.",
+  "useCases": [
+    {
+      "title": "Create a page for each new HubSpot deal",
+      "description": "On each scheduled run, harijiPA lists the deals created since the last run and creates a page in your deals database with the deal name, amount, stage, close date, and associated contacts, plus the research template you described."
+    },
+    {
+      "title": "Add new contacts to a Notion database",
+      "description": "harijiPA copies new contacts into a database with name, email, company, job title, and lifecycle stage, so the team can look up accounts in Notion without opening HubSpot."
+    },
+    {
+      "title": "Log deal stage changes in Notion",
+      "description": "On each run, harijiPA compares every open deal's stage with its matching page. When the stage moved, harijiPA updates the Stage property and appends a dated line to the deal page, building a stage history."
+    },
+    {
+      "title": "Write a weekly pipeline summary",
+      "description": "On a weekly schedule, harijiPA reads your open deals and writes a page with deals by stage, total value, deals closing this month, and deals whose close date has already passed."
+    },
+    {
+      "title": "Log meeting notes to HubSpot",
+      "description": "When a page is added to your meeting notes database, harijiPA finds the matching contact or deal and logs the notes on it, so the CRM timeline stays complete."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect HubSpot and Notion to harijiPA",
+      "description": "Add both from harijiPA's integrations page. In Notion, share the databases harijiPA should write to, such as Deals, Contacts, or Accounts."
+    },
+    {
+      "step": "Describe the sync in plain English",
+      "description": "Create a workflow and say what should happen, for example: \"Every hour, create a page in the Deals database for each new HubSpot deal, with amount, stage, close date, and primary contact\" or \"Every morning, update the Stage property of each deal page from the CRM.\" Say which property in the CRM fills which property on the page."
+    },
+    {
+      "step": "harijiPA runs it in the background",
+      "description": "Workflows from the CRM into the workspace run on your schedule. Workflows from the workspace into the CRM run when the page is created. harijiPA can send you a short report after each run, and you can ask for a run on demand."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA sync Notion meeting notes back to HubSpot?",
+      "answer": "Yes. When a page is added to a meeting notes database, harijiPA can log it as a note on the matching deal or contact, keeping the CRM timeline complete."
+    },
+    {
+      "question": "Does harijiPA create one page per deal or per account?",
+      "answer": "Either. Describe the structure you want: one page per deal for detailed opportunity tracking, or one page per company that collects all of its deals and contacts."
+    },
+    {
+      "question": "Can harijiPA sync custom CRM properties to custom database fields?",
+      "answer": "Yes. harijiPA reads and writes custom CRM properties. Name the source property and the page property it should fill in your workflow description, and changed values are written on the next scheduled run."
+    },
+    {
+      "question": "Does the workspace update the moment a deal is created?",
+      "answer": "No. harijiPA has no CRM event trigger, so it checks on the schedule you set. With an hourly workflow, a deal created at 10:10 shows up by the 11:00 run. You can also ask harijiPA to run the sync right away."
+    },
+    {
+      "question": "Can I send data the other way, from pages to the CRM?",
+      "answer": "Yes. A page trigger can start the workflow when a page is created or its properties change. harijiPA can then create or update a contact, company, or deal from the page, or log the page as a note on an existing record."
+    },
+    {
+      "question": "How is this different from a Zapier or Make automation?",
+      "answer": "A Zapier or Make automation copies fixed fields from one trigger, and for a pure field copy it is the simpler choice. harijiPA works from a plain-English description, so it can also handle the parts that need reading: adding a summary of a contact's recent emails to the deal page, skipping test deals, or writing a weekly pipeline narrative."
+    }
+  ]
+}

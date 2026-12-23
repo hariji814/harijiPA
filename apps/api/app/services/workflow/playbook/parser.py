@@ -1,0 +1,776 @@
+"""Check a playbook against the live tool registry, and render it for reading.
+
+validate_playbook asks whether an authored document could actually run: the
+tools exist, their args are real, and every reference resolves. Messages
+name the offending step and what would be valid, not just "invalid".
+
+Given the recorded call each tool step was built from, it also checks what
+those calls returned: a step frozen on a failed or empty call, or a $steps
+reference to a field its call never returned, is refused at the write.
+
+dump_playbook renders a body as YAML for humans; the structured body is the
+only stored form, so nothing parses the YAML back.
+"""
+
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+import json
+import re
+from typing import Any
+
+from langchain_core.tools import BaseTool
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+import yaml
+
+from app.agents.core.subagents.call_record import is_error_envelope
+from app.agents.tools.core.registry import get_tool_registry
+from app.models.integrations.composio_hooks import JsonSchemaNode
+from app.models.playbook_models import (
+    TIME_KEY,
+    AskSlot,
+    ForEachStep,
+    PlaybookBody,
+    PlaybookRefusal,
+    PlaybookStep,
+    TimeSlot,
+    ToolStep,
+    is_time_slot,
+    walk_ask_slots,
+    walk_time_slots,
+)
+from app.models.workflow_execution_models import carries_no_data
+from app.services.workflow.playbook.evaluator import (
+    NO_ITEM,
+    STEP_FILE_FIELD,
+    PlaceholderError,
+    StepResult,
+    resolve_item,
+    resolve_step,
+)
+from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN, placeholder_tokens
+from app.services.workflow.playbook.time_layouts import (
+    detect_layout,
+    renders_inside,
+    renders_whole,
+    slot_layout,
+)
+from app.services.workflow.playbook.tool_space import ToolSpace, tool_space_denial
+
+_JSON_TYPE_TO_PYTHON: dict[str, tuple[type, ...]] = {
+    "string": (str,),
+    "integer": (int,),
+    "number": (int, float),
+    "boolean": (bool,),
+    "array": (list,),
+    "object": (dict,),
+    "null": (type(None),),
+}
+
+
+#: Most keys a refusal lists back from a result. Enough to recognise the shape
+#: the tool actually returns, short enough that a wide envelope does not bury
+#: the sentence that says what is wrong.
+_MAX_LISTED_KEYS = 12
+
+#: Longest rendering of a call's args inside a message. The args are there to
+#: say WHICH call came back empty, not to reproduce it.
+_ARGS_IN_MESSAGE_MAX_CHARS = 200
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedResult:
+    """One call the authoring run made, with what it actually returned.
+
+    result is parsed the way the replay parses a result (JSON when it is
+    JSON, the raw text otherwise), so a check here reads exactly the value a
+    $steps placeholder would resolve against at replay.
+    """
+
+    args: Mapping[str, Any]
+    result: object
+
+
+class PlaybookIssue(BaseModel):
+    """One reason a parsed playbook cannot run, addressed to its author."""
+
+    kind: PlaybookRefusal = Field(description="Which kind of problem this is")
+    where: str = Field(description="Path to the offending node, e.g. steps[1].args.to")
+    problem: str = Field(description="What is wrong and what would be valid instead")
+
+
+class PlaybookValidation(BaseModel):
+    """The verdict on a parsed playbook. ``issues`` is empty exactly when valid."""
+
+    valid: bool
+    issues: list[PlaybookIssue] = Field(default_factory=list)
+
+
+def dump_playbook(body: PlaybookBody) -> str:
+    """Serialize a playbook body to the YAML document the agent reads and edits.
+
+    Keys come out in authored order and unset optional keys are left out
+    entirely, so a playbook reads like something a person wrote rather than a
+    dump of every model field.
+    """
+    # Args are dumped as authored, so an inline ask slot renders as a nested
+    # ``$ask:`` mapping right where its value belongs — which is exactly how the
+    # agent should read it back when it revises the playbook.
+    document = {
+        "description": body.description,
+        "steps": [step.to_document() for step in body.steps],
+        "result_brief": body.result_brief,
+    }
+    # sort_keys=False and sort_keys=None are byte-identical to PyYAML (it only
+    # tests truthiness), so that mutation is provably equivalent and exempt.
+    return yaml.safe_dump(document, sort_keys=False, allow_unicode=True)  # pragma: no mutate
+
+
+async def validate_playbook(
+    body: PlaybookBody,
+    sources: Sequence[RecordedResult] | None = None,
+    *,
+    space: ToolSpace | None = None,
+    empty_is_data: bool = False,
+) -> PlaybookValidation:
+    """Check a parsed playbook against the tools it would actually reach.
+
+    Fatal always: unknown tool, bad arg, or forward step reference. space defaults to
+    the executor's registry. sources[i] is the recorded call the i-th step was built
+    from; with them, a failed call, a bad $steps shape and, unless empty_is_data (a
+    watch whose quiet day is a real answer), an empty call are refused.
+    """
+    if space is None:
+        space = ToolSpace(tools=(await get_tool_registry()).get_tool_dict())
+    walk = _Walk(sources=None if sources is None else iter(sources), empty_is_data=empty_is_data)
+    _check_steps(body.steps, "steps", space, walk)
+    if walk.sources is not None and next(walk.sources, None) is not None:
+        raise ValueError(f"{len(sources or ())} sources for {walk.taken} tool steps")
+    return PlaybookValidation(valid=not walk.issues, issues=walk.issues)
+
+
+@dataclass
+class _Walk:
+    """What one pass over the document accumulates, in document order."""
+
+    declared_steps: set[str] = field(default_factory=set)
+    issues: list[PlaybookIssue] = field(default_factory=list)
+    #: The recorded call each tool step was built from, in document order, or
+    #: ``None`` for a document checked without a run (a predefined recipe).
+    sources: Iterator[RecordedResult] | None = None
+    #: How many sources the walk has taken, one per tool step passed.
+    taken: int = 0
+    #: What each declared step returned in that run, filled as the walk passes
+    #: the step. A ``$steps`` reference is checked against this, so it can only
+    #: ever read a step that ran before it — the same rule the replay enforces.
+    step_results: dict[str, StepResult] = field(default_factory=dict)
+    #: Whether a frozen call that returned nothing is still worth freezing.
+    empty_is_data: bool = False
+
+
+def _check_steps(
+    steps: Sequence[PlaybookStep],
+    path: str,
+    space: ToolSpace,
+    walk: _Walk,
+) -> None:
+    """Walk the steps in document order so a reference can only resolve backwards.
+
+    declared_steps holds exactly what ran before this node.
+    """
+    for index, step in enumerate(steps):
+        here = f"{path}[{index}]"
+        _check_tool_step(step, here, space, walk)
+        if step.id:
+            # The runner keys its record on the id, so a second step with the
+            # same id would overwrite the first's result for every later $steps.
+            if step.id in walk.declared_steps:
+                walk.issues.append(
+                    PlaybookIssue(
+                        kind=PlaybookRefusal.DUPLICATE_ID,
+                        where=here,
+                        problem=f"step id {step.id!r} is already used by an earlier step; "
+                        "ids must be unique so $steps references and the run's record "
+                        "point at one step",
+                    )
+                )
+            walk.declared_steps.add(step.id)
+
+
+def _check_tool_step(
+    step: ToolStep | ForEachStep, path: str, space: ToolSpace, walk: _Walk
+) -> None:
+    tool_name = step.tool
+    recorded = _check_source(step, tool_name, path, walk) if walk.sources is not None else None
+    denial = tool_space_denial(tool_name, space)
+    if denial is not None:
+        walk.issues.append(
+            PlaybookIssue(kind=PlaybookRefusal.TOOL_SPACE, where=path, problem=denial)
+        )
+        return
+
+    sample = _check_for_each_source(step, path, walk) if isinstance(step, ForEachStep) else NO_ITEM
+    schema: dict[str, Any] = space.tools[tool_name].args
+    _check_required_args(step, tool_name, path, space, walk)
+    for key, value in step.args.items():
+        where = f"{path}.args.{key}"
+        arg_schema = schema.get(key)
+        if arg_schema is None:
+            walk.issues.append(
+                PlaybookIssue(
+                    kind=PlaybookRefusal.ARG_SCHEMA,
+                    where=where,
+                    problem=f"{step.tool} takes no arg {key!r}; it takes: "
+                    f"{', '.join(sorted(schema)) or 'nothing'}",
+                )
+            )
+            continue
+        # The evaluator's own scanner, so a placeholder embedded in text
+        # ("Email $steps.mail.to") is checked exactly as a whole-value one is.
+        example = recorded.args.get(key) if recorded is not None else None
+        for slot_path, slot in walk_time_slots(value):
+            _check_time_slot(slot, key, slot_path, example, where, walk)
+        if is_time_slot(value):
+            continue
+        arg_tokens = list(placeholder_tokens(value))
+        for token in arg_tokens:
+            _check_placeholder(
+                token, where, walk, in_for_each=isinstance(step, ForEachStep), sample=sample
+            )
+        if any(t.group("root") in _TIME_ROOTS for t in arg_tokens):
+            _check_time_layout(value, arg_tokens, key, where, recorded, walk)
+        slots = [slot for _, slot in walk_ask_slots(value)]
+        if slots and not step.id:
+            # A slot is addressed by its step's id; without one it falls back to
+            # the tool name, and two id-less steps of the same tool would then
+            # share a key and receive one text between them.
+            walk.issues.append(
+                PlaybookIssue(
+                    kind=PlaybookRefusal.ASK_SLOT,
+                    where=where,
+                    problem=f"a step carrying an $ask slot needs an id; give this "
+                    f"{step.tool} step one so the slot has an address of its own",
+                )
+            )
+        for slot in slots:
+            _check_ask_slot(slot, where, walk)
+        # An arg that is (or contains) a reference has no fixed type to check:
+        # what the tool receives is whatever the placeholder resolves to or the
+        # text a model writes, neither of which exists yet.
+        if not arg_tokens and not slots:
+            _check_value_type(value, arg_schema, where, walk.issues)
+
+
+def _take_source(walk: _Walk, path: str) -> RecordedResult:
+    """Return the next tool step's source; running out is a bug in whoever built them."""
+    call = next(walk.sources, None) if walk.sources is not None else None
+    if call is None:
+        raise ValueError(f"no source for tool step {path}: {walk.taken} sources")
+    walk.taken += 1
+    return call
+
+
+def _check_source(
+    step: ToolStep | ForEachStep, tool_name: str, path: str, walk: _Walk
+) -> RecordedResult:
+    """Take the recorded call this step was built from, and check what it returned.
+
+    The source's result is also what later $steps references read.
+    """
+    call = _take_source(walk, path)
+    if step.id:
+        walk.step_results[step.id] = StepResult(value=call.result)
+    refusal = _result_refusal(tool_name, call, path, empty_is_data=walk.empty_is_data)
+    if refusal is not None:
+        walk.issues.append(refusal)
+    return call
+
+
+def _result_refusal(
+    tool_name: str, call: RecordedResult, where: str, *, empty_is_data: bool
+) -> PlaybookIssue | None:
+    """Why the call this step froze is not worth freezing, or None.
+
+    The error envelope is tested first: a tool that reports its own failure
+    often does so with an empty list beside it, and "returned no items" would
+    name the symptom while the message says the cause.
+    """
+    if is_error_envelope(call.result):
+        return PlaybookIssue(
+            kind=PlaybookRefusal.FAILED_CALL,
+            where=where,
+            problem=f"{tool_name} failed in this run ({_envelope_error(call.result)}); a "
+            "playbook freezes calls that succeeded — fix the call and run it again, or drop "
+            "the step",
+        )
+    # Not a list length: a write tool answers with the record it just made, and
+    # that record's own empty attributes are not the call returning nothing.
+    # See carries_no_data.
+    if not empty_is_data and carries_no_data(call.result):
+        return PlaybookIssue(
+            kind=PlaybookRefusal.EMPTY_RESULT,
+            where=where,
+            problem=f"{tool_name} returned no items in this run (args: "
+            f"{rendered_args(call.args)}); freeze a call that produced data — widen the args "
+            "or decline the playbook",
+        )
+    return None
+
+
+class _ToolFailure(BaseModel):
+    """The parts of a tool's own failure envelope that say why it failed."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    error: object = None
+    message: object = None
+
+
+def _envelope_error(result: object) -> str:
+    """Return what a failed tool said about its own failure, as one phrase."""
+    if isinstance(result, dict):
+        failure = _ToolFailure.model_validate(result)
+        reported = failure.error or failure.message
+        if reported:
+            return str(reported)[:_ARGS_IN_MESSAGE_MAX_CHARS]
+    return "the call reported success: false"
+
+
+def rendered_args(args: Mapping[str, object]) -> str:
+    """Return a call's args as a message quotes them, cut short past their budget."""
+    # ensure_ascii=False and ensure_ascii=None are byte-identical to json (it
+    # only tests truthiness), so that mutation is provably equivalent and exempt.
+    rendered = json.dumps(dict(args), default=str, ensure_ascii=False)  # pragma: no mutate
+    if len(rendered) <= _ARGS_IN_MESSAGE_MAX_CHARS:
+        return rendered
+    return rendered[:_ARGS_IN_MESSAGE_MAX_CHARS] + "..."
+
+
+#: What ``_check_step_reference`` hands back when there was nothing to resolve
+#: against, or the reference did not resolve; distinct from a resolved ``None``.
+_UNRESOLVED = object()
+#: The elements of an ``$ask`` source: text values the model picks at replay.
+ASK_PICK = object()
+
+
+@dataclass(frozen=True, slots=True)
+class _Elements:
+    """The elements a for_each will run over, as the authoring run saw them."""
+
+    items: tuple[object, ...]
+
+
+def _check_step_reference(token: str, path: str, where: str, walk: _Walk) -> object:
+    """Resolve one $steps reference against what that step returned in this run.
+
+    Through the evaluator's own resolver, so an accepted reference is one the
+    replay can actually resolve. .file is exempt (offloaded only at replay).
+    Returns the resolved value, or _UNRESOLVED.
+    """
+    step_id, _, rest = path.partition(".")
+    if rest == STEP_FILE_FIELD:
+        return _UNRESOLVED
+    # Every declared step took its source as the walk passed it.
+    result = walk.step_results[step_id]
+    try:
+        return resolve_step(token, path, walk.step_results)
+    except PlaceholderError as error:
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.STEP_REFERENCE,
+                where=where,
+                problem=error.message + _shape_hint(result.value),
+            )
+        )
+        return _UNRESOLVED
+
+
+def _shape_hint(value: object) -> str:
+    """Return the keys the result does have, so the author can address one of them."""
+    if not isinstance(value, Mapping):
+        return ""
+    keys = sorted(str(key) for key in value)
+    listed = ", ".join(keys[:_MAX_LISTED_KEYS])
+    if len(keys) > _MAX_LISTED_KEYS:
+        listed += ", ..."
+    return f"; its result has keys: {listed}"
+
+
+def _check_required_args(
+    step: ToolStep | ForEachStep, tool_name: str, path: str, space: ToolSpace, walk: _Walk
+) -> None:
+    """Flag a missing required arg: a call that fails at replay before it starts.
+
+    Nothing else catches it: the per-arg checks walk the args the step HAS, and
+    a run-result match agrees with an empty mapping trivially.
+    """
+    tool = space.tools[tool_name]
+    for name in sorted(_required_args(tool) - set(step.args)):
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.ARG_SCHEMA,
+                where=f"{path}.args",
+                problem=f"{tool_name} requires {name!r} and this step does not set it; "
+                f"it takes: {', '.join(sorted(tool.args))}",
+            )
+        )
+
+
+def _required_args(tool: BaseTool) -> set[str]:
+    """Return the arg names a tool cannot be called without, from its own call schema.
+
+    tool.args is only the property map; the required list lives one
+    level up, on the schema that tool_call_schema renders. langchain hands
+    that back as a v2 model for decorated tools, a v1 model for legacy ones and
+    a raw JSON document for MCP tools; all three spell required the same way.
+    """
+    schema = tool.tool_call_schema
+    if isinstance(schema, dict):
+        rendered: object = schema
+    elif issubclass(schema, BaseModel):
+        rendered = schema.model_json_schema()
+    else:
+        rendered = schema.schema()
+    return set(JsonSchemaNode.model_validate(rendered).required or [])
+
+
+def _check_ask_slot(slot: Mapping[str, object], where: str, walk: _Walk) -> None:
+    """One inline ask slot, checked as the model wrote it.
+
+    The whole slot vocabulary is two keys, so the message names both rather than
+    relaying pydantic: the author reading this back has to know what a valid
+    slot looks like, not which field raised.
+    """
+    try:
+        AskSlot.model_validate(slot)
+    except ValidationError:
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.ASK_SLOT,
+                where=where,
+                problem="an $ask slot takes only '$ask' (what to write) and an optional "
+                f"max_tokens 1..8192; got {sorted(slot)}",
+            )
+        )
+
+
+def _check_placeholder(
+    match: re.Match[str],
+    where: str,
+    walk: _Walk,
+    *,
+    in_for_each: bool,
+    sample: object = NO_ITEM,
+) -> None:
+    """Check one placeholder: $item against the loop it is in, $steps against the steps declared before it."""
+    if match.group("root") == "item":
+        _check_item_placeholder(match, where, walk, in_for_each=in_for_each, sample=sample)
+    else:
+        _check_step_placeholder(match, where, walk)
+
+
+def _check_item_placeholder(
+    match: re.Match[str], where: str, walk: _Walk, *, in_for_each: bool, sample: object
+) -> None:
+    token = match.group(0)
+    path = match.group("path").removeprefix(".")
+    if not in_for_each:
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.STEP_REFERENCE,
+                where=where,
+                problem=f"{token} addresses the element of a for_each, and this step is not one",
+            )
+        )
+    elif sample is ASK_PICK:
+        # Seen live (D3): ``$item.title`` over an $ask pick. A pick is the text
+        # the model copied from the results, so there is no field under it.
+        if path:
+            walk.issues.append(
+                PlaybookIssue(
+                    kind=PlaybookRefusal.STEP_REFERENCE,
+                    where=where,
+                    problem=(
+                        f"{token} reads a field of an $ask pick, but each pick is one text "
+                        "value; write $item on its own, or make for_each a $steps list and "
+                        "read the field off its elements"
+                    ),
+                )
+            )
+    elif isinstance(sample, _Elements):
+        # Checked against every element the loop can reach: a field the first
+        # element has but a later one lacks would stop the loop after the
+        # earlier calls already ran.
+        for index, element in enumerate(sample.items):
+            try:
+                resolve_item(token, path, element)
+            except PlaceholderError as error:
+                at = f" (element {index})" if index else ""
+                walk.issues.append(
+                    PlaybookIssue(
+                        kind=PlaybookRefusal.STEP_REFERENCE,
+                        where=where,
+                        problem=error.message + at + _shape_hint(element),
+                    )
+                )
+                return
+
+
+def _check_step_placeholder(match: re.Match[str], where: str, walk: _Walk) -> object:
+    """Check a $steps reference names a declared step.
+
+    When the run is in hand, also resolves the value that step returned, or
+    _UNRESOLVED. Other roots are never seen here — the tokenizer only matches
+    known roots.
+    """
+    token = match.group(0)
+    root = match.group("root")
+    path = match.group("path").lstrip(".")
+    name = path.partition(".")[0]
+    if root != "steps":
+        return _UNRESOLVED
+    if name not in walk.declared_steps:
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.STEP_REFERENCE,
+                where=where,
+                problem=f"{token} points at a step that no earlier node declares",
+            )
+        )
+        return _UNRESOLVED
+    if walk.sources is None:
+        return _UNRESOLVED
+    return _check_step_reference(token, path, where, walk)
+
+
+def _check_for_each_source(step: ForEachStep, path: str, walk: _Walk) -> object:
+    """Return one element of the for_each list this run can name, or NO_ITEM.
+
+    Checked against a real element from the run's results so $item.<field> is
+    validated here instead of on the first replay iteration. An $ask source
+    has nothing to check; a $steps source is also checked for shape — a
+    count or title is not a list.
+    """
+    source = step.for_each
+    if isinstance(source, AskSlot):
+        return ASK_PICK
+    where = f"{path}.for_each"
+    match = PLACEHOLDER_TOKEN.fullmatch(source)
+    if match is None:  # the model validator already refused anything else
+        return NO_ITEM
+    if match.group("root") == "item":
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.FOR_EACH_SOURCE,
+                where=where,
+                problem=(
+                    f"{source} addresses the element of a for_each, and the list itself "
+                    "cannot be one of its own elements"
+                ),
+            )
+        )
+        return NO_ITEM
+    resolved = _check_step_placeholder(match, where, walk)
+    if resolved is _UNRESOLVED:
+        return NO_ITEM
+    if isinstance(resolved, list):
+        return _Elements(tuple(resolved[: step.max_items])) if resolved else NO_ITEM
+    result = walk.step_results[match.group("path").removeprefix(".").partition(".")[0]]
+    walk.issues.append(
+        PlaybookIssue(
+            kind=PlaybookRefusal.FOR_EACH_SOURCE,
+            where=where,
+            problem=(
+                f"{source} resolved to {type(resolved).__name__}, and for_each needs a list "
+                "to repeat over" + _shape_hint(result.value)
+            ),
+        )
+    )
+    return NO_ITEM
+
+
+_TIME_ROOTS = frozenset({"now", "today"})
+
+
+def _time_slot_hint(placeholder: str, layout: str) -> str:
+    return json.dumps({TIME_KEY: placeholder, "format": layout})
+
+
+def _check_time_slot(
+    value: Mapping[str, object],
+    key: str,
+    path: tuple[str | int, ...],
+    example: object,
+    where: str,
+    walk: _Walk,
+) -> None:
+    """Check a $time slot, at path inside its argument, is well-formed and in the tool's layout."""
+    for part in path:
+        where += f"[{part}]" if isinstance(part, int) else f".{part}"
+        key += f"[{part}]" if isinstance(part, int) else f".{part}"
+        example = _child(example, part)
+    try:
+        slot = TimeSlot.model_validate(value)
+    except ValidationError as error:
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.TIME_EXPRESSION,
+                where=where,
+                problem=_first_validation_message(error),
+            )
+        )
+        return
+    layout = detect_layout(example)
+    if layout is not None and slot_layout(example, slot.format) != slot.format:
+        walk.issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.TIME_LAYOUT,
+                where=where,
+                problem=(
+                    f"{key!r} was {example!r} in this run, whose layout is "
+                    f"{layout!r}, not {slot.format!r}; write "
+                    f"{_time_slot_hint(slot.placeholder, layout)}"
+                ),
+            )
+        )
+
+
+def _child(value: object, part: str | int) -> object:
+    """Return the item one path step inside a recorded argument, or None when it has none."""
+    if isinstance(part, int):
+        return value[part] if isinstance(value, list) and part < len(value) else None
+    return value.get(part) if isinstance(value, Mapping) else None
+
+
+def _check_time_layout(
+    value: object,
+    tokens: Sequence[re.Match[str]],
+    key: str,
+    where: str,
+    recorded: RecordedResult | None,
+    walk: _Walk,
+) -> None:
+    """Check a time placeholder renders in the tool's layout, or refuse it.
+
+    Prose around a placeholder renders to a sentence no tool parses, and a
+    bare placeholder renders to ISO 8601, which isn't every tool's layout.
+    The recorded argument is the example layout; a mismatch is refused with
+    the exact slot to write instead.
+    """
+    if not isinstance(value, str):
+        return
+    if recorded is None:
+        return
+    example = recorded.args.get(key)
+    layout = detect_layout(example)
+    if layout is None:
+        return
+    whole = PLACEHOLDER_TOKEN.fullmatch(value)
+    placeholder = whole.group(0) if whole is not None else tokens[0].group(0)
+    if whole is not None:
+        if renders_whole(whole, example):
+            return
+        problem = (
+            f"{key!r} was {example!r} in this run, whose layout is {layout!r}; {value} "
+            f"renders as ISO 8601, so write {_time_slot_hint(placeholder, layout)}"
+        )
+    elif all(renders_inside(t, example) for t in tokens if t.group("root") in _TIME_ROOTS):
+        return
+    else:
+        problem = (
+            f"{key!r} was {example!r} in this run; {value!r} renders its placeholder as "
+            f"ISO 8601 inside that text, which is not this layout. Write the whole value as "
+            f"{_time_slot_hint(placeholder, layout)}, with the clock inside the placeholder"
+        )
+    walk.issues.append(
+        PlaybookIssue(kind=PlaybookRefusal.TIME_LAYOUT, where=where, problem=problem)
+    )
+
+
+class _ErrorDetail(BaseModel):
+    """The one part of a pydantic error detail the author is shown."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    msg: str
+
+
+def _first_validation_message(error: ValidationError) -> str:
+    return _ErrorDetail.model_validate(error.errors()[0]).msg.removeprefix("Value error, ")
+
+
+def _check_value_type(
+    value: object, arg_schema: object, where: str, issues: list[PlaybookIssue]
+) -> None:
+    if not isinstance(arg_schema, dict):
+        return
+    node = JsonSchemaNode.model_validate(arg_schema)
+    accepted = _accepted_types(node)
+    if not accepted:
+        return
+    numeric_only = accepted in ((int,), (int, float))
+    if isinstance(value, accepted) and not (numeric_only and isinstance(value, bool)):
+        return
+    issues.append(
+        PlaybookIssue(
+            kind=PlaybookRefusal.ARG_SCHEMA,
+            where=where,
+            problem=f"expected {_describe(node)}, got {type(value).__name__}",
+        )
+    )
+
+
+def _scalar_from_text(text: str, accepted: tuple[type, ...]) -> object:
+    """Return text read as the one scalar type its schema takes, or text itself when it reads as none."""
+    if accepted == (bool,):
+        return {"true": True, "false": False}.get(text.strip().lower(), text)
+    if accepted in ((int,), (int, float)):
+        try:
+            number = float(text)
+        except ValueError:
+            return text
+        return int(number) if number.is_integer() else number
+    return text
+
+
+def typed_args(args: Mapping[str, object], tool: BaseTool) -> dict[str, object]:
+    """Return args with each plain string the tool takes as a number or boolean read as one.
+
+    A model often writes a count as "5"; the tool coerces it when called, but a frozen call
+    is checked against the schema as written, so it is read as the tool reads it.
+    """
+    typed = dict(args)
+    for key, value in args.items():
+        schema = tool.args.get(key)
+        if not isinstance(value, str) or not isinstance(schema, dict):
+            continue
+        typed[key] = _scalar_from_text(
+            value, _accepted_types(JsonSchemaNode.model_validate(schema))
+        )
+    return typed
+
+
+def _variants(node: JsonSchemaNode) -> list[JsonSchemaNode]:
+    return node.anyOf or node.oneOf or []
+
+
+def _accepted_types(node: JsonSchemaNode) -> tuple[type, ...]:
+    """Return the Python types a node accepts; () when it cannot tell.
+
+    A variant that declares no type at all (a $ref to an enum, a bare {}) could
+    be anything, so the union is unknown; a declared type with no mapping is skipped.
+    """
+    if isinstance(node.type, str):
+        return _JSON_TYPE_TO_PYTHON.get(node.type, ())
+    accepted: list[type] = []
+    for variant in _variants(node):
+        if variant.type is None and not _variants(variant):
+            return ()
+        accepted.extend(_accepted_types(variant))
+    return tuple(accepted)
+
+
+def _describe(node: JsonSchemaNode) -> str:
+    if isinstance(node.type, str):
+        return node.type
+    names = [variant.type for variant in _variants(node) if isinstance(variant.type, str)]
+    return " or ".join(names) if names else "another type"

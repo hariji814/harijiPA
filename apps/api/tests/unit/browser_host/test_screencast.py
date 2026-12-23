@@ -1,0 +1,677 @@
+"""The live view: it streams the page the agent is on, follows it, and lets go cleanly.
+
+A real run_live_view drives a FakeMux and a fake viewer socket; the host is
+reduced to the one thing the view asks of it, which page to stream.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any, cast
+from unittest.mock import MagicMock
+
+from fastapi import WebSocketDisconnect
+import pytest
+from starlette.websockets import WebSocketState
+
+from app.browser_host import screencast
+from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
+from app.browser_host.host import HostSession
+from app.constants.browser import BROWSER_VIEWPORT_HEIGHT, BROWSER_VIEWPORT_WIDTH
+from shared.py.wide_events import log
+from tests.unit.browser_host.conftest import FakeMux, make_session
+
+pytestmark = pytest.mark.unit
+
+_FAVICON = "https://example.com/icon.png"
+
+
+class _Viewer:
+    """The viewer's socket: what it sends in, and every frame the view sent out."""
+
+    def __init__(self) -> None:
+        self.inbound: asyncio.Queue[str | None] = asyncio.Queue()
+        self.sent: list[dict[str, Any]] = []
+        self.got_frame = asyncio.Event()
+        self.client_state = WebSocketState.CONNECTED
+        self.application_state = WebSocketState.CONNECTED
+        # Starlette's way of reporting a read after the socket closed, instead of a disconnect.
+        self.closed_under_read = False
+
+    async def receive_text(self) -> str:
+        raw = await self.inbound.get()
+        if raw is None:
+            if self.closed_under_read:
+                self.client_state = WebSocketState.DISCONNECTED
+                raise RuntimeError('WebSocket is not connected. Need to call "accept" first.')
+            raise WebSocketDisconnect
+        return raw
+
+    async def send_text(self, raw: str) -> None:
+        self.sent.append(json.loads(raw))
+        self.got_frame.set()
+
+    def say(self, **message: Any) -> None:
+        self.inbound.put_nowait(json.dumps(message))
+
+    def leave(self) -> None:
+        self.inbound.put_nowait(None)
+
+
+class _Host:
+    """Answers which page to stream: whatever the test says is open, the focus first."""
+
+    def __init__(self, session: HostSession, pages: list[str]) -> None:
+        self.session = session
+        self.pages = pages
+        #: Teardown has closed the connection a page lookup rides.
+        self.connection_gone = False
+
+    async def focused_target_id(self, session: HostSession) -> str | None:
+        if self.connection_gone:
+            raise CdpConnectionClosed("browser session connection closed")
+        if session.focused_target_id in self.pages:
+            return session.focused_target_id
+        return self.pages[-1] if self.pages else None
+
+    def move_focus(self, target_id: str) -> None:
+        self.session.focused_target_id = target_id
+        moved, self.session.focus_moved = self.session.focus_moved, asyncio.Event()
+        moved.set()
+
+
+def _mux() -> FakeMux:
+    return FakeMux(
+        {
+            "Runtime.evaluate": {
+                "result": {
+                    "value": {"url": "https://example.com/", "title": "Ex", "favicon": _FAVICON}
+                }
+            },
+        }
+    )
+
+
+class _Run:
+    def __init__(self, pages: list[str] | None = None) -> None:
+        self.mux = _mux()
+        self.session = make_session(mux=self.mux, target_id="t1")
+        self.host = _Host(self.session, pages if pages is not None else ["t1"])
+        self.viewer = _Viewer()
+        self.task: asyncio.Task[None] | None = None
+
+    async def start(self) -> None:
+        self.task = asyncio.create_task(
+            screencast.run_live_view(cast(Any, self.host), self.session, cast(Any, self.viewer))
+        )
+        await self.attached(1)
+
+    async def attached(self, count: int) -> None:
+        for _ in range(200):
+            if len(self.mux.attached) >= count and "Page.startScreencast" in self.mux.methods:
+                return
+            await asyncio.sleep(0)
+        raise AssertionError(f"never attached {count} times: {self.mux.methods}")
+
+    @property
+    def page_session(self) -> str:
+        return self.mux.attached[-1]
+
+    def frame(self, data: str, session: str | None = None) -> None:
+        self.mux.emit(
+            {
+                "method": "Page.screencastFrame",
+                "sessionId": session or self.page_session,
+                "params": {
+                    "data": data,
+                    "sessionId": 7,
+                    "metadata": {"deviceWidth": 800, "deviceHeight": 600},
+                },
+            }
+        )
+
+    async def finish(self) -> None:
+        assert self.task is not None
+        await asyncio.wait_for(self.task, 1.0)
+
+
+async def _settle() -> None:
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
+async def test_its_own_pages_frames_reach_the_viewer_with_the_tab_and_its_css_size() -> None:
+    run = _Run()
+    await run.start()
+
+    run.frame("<jpeg>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    assert run.viewer.sent == [
+        {
+            "type": "frame",
+            "data": "<jpeg>",
+            "format": "jpeg",
+            "url": "https://example.com/",
+            "title": "Ex",
+            "favicon": _FAVICON,
+            "cssWidth": 800,
+            "cssHeight": 600,
+        }
+    ]
+    assert run.mux.params_for("Page.startScreencast")[0] == {
+        "format": "jpeg",
+        "quality": 72,
+        "maxWidth": BROWSER_VIEWPORT_WIDTH,
+        "maxHeight": BROWSER_VIEWPORT_HEIGHT,
+    }
+
+
+async def test_every_frame_is_acked_even_when_the_viewer_is_behind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    stuck = asyncio.Event()
+
+    async def _behind(_raw: str) -> None:
+        await stuck.wait()
+
+    monkeypatch.setattr(run.viewer, "send_text", _behind)
+    await run.start()
+
+    for index in range(5):
+        run.frame(f"f{index}")
+    await _settle()
+
+    acks = [c for c in run.mux.calls if c[0] == "Page.screencastFrameAck"]
+    assert len(acks) == 5
+    assert all(
+        session == run.page_session and params == {"sessionId": 7} for _, params, session in acks
+    )
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_main_frame_navigation_names_the_new_page_and_a_subframes_does_not() -> None:
+    run = _Run()
+    await run.start()
+
+    run.mux.emit(
+        {
+            "method": "Page.frameNavigated",
+            "sessionId": run.page_session,
+            "params": {"frame": {"parentId": "p", "url": "https://ads.example/frame"}},
+        }
+    )
+    run.frame("<subframe>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.got_frame.clear()
+    run.mux.emit(
+        {
+            "method": "Page.frameNavigated",
+            "sessionId": run.page_session,
+            "params": {"frame": {"url": "https://example.com/next"}},
+        }
+    )
+    run.frame("<main>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    assert [frame["url"] for frame in run.viewer.sent] == [
+        "https://example.com/",
+        "https://example.com/next",
+    ]
+
+
+@pytest.mark.regression
+async def test_the_first_frame_after_a_navigation_names_the_new_page_before_the_tab_is_reread() -> (
+    None
+):
+    run = _Run()
+    await run.start()
+    run.mux.hang_on = "Runtime.evaluate"
+
+    run.mux.emit(
+        {
+            "method": "Page.frameNavigated",
+            "sessionId": run.page_session,
+            "params": {"frame": {"url": "https://example.com/secure"}},
+        },
+        {"method": "Page.domContentEventFired", "sessionId": run.page_session, "params": {}},
+    )
+    await run.mux.until_hanging(1)
+    run.frame("<jpeg>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    assert run.viewer.sent[0]["url"] == "https://example.com/secure"
+
+
+@pytest.mark.regression
+async def test_the_tab_names_the_page_on_screen_while_the_engines_record_of_it_lags_the_commit() -> (
+    None
+):
+    """Chrome answers Target.getTargetInfo with an empty url until its browser process has seen a commit its renderer already reported."""
+    run = _Run()
+    run.mux.responses["Target.getTargetInfo"] = {"targetInfo": {"url": "", "title": "The Internet"}}
+    run.mux.responses["Runtime.evaluate"] = {
+        "result": {
+            "value": {"url": "https://example.com/secure", "title": "Secure", "favicon": _FAVICON}
+        }
+    }
+    await run.start()
+
+    run.mux.emit(
+        {
+            "method": "Page.frameNavigated",
+            "sessionId": run.page_session,
+            "params": {"frame": {"url": "https://example.com/secure"}},
+        },
+        {"method": "Page.domContentEventFired", "sessionId": run.page_session, "params": {}},
+    )
+    await _settle()
+    run.frame("<jpeg>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    assert (run.viewer.sent[0]["url"], run.viewer.sent[0]["title"]) == (
+        "https://example.com/secure",
+        "Secure",
+    )
+
+
+@pytest.mark.regression
+async def test_a_tab_read_begun_before_a_navigation_never_overwrites_the_new_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    await run.start()
+    answer_stale_read = asyncio.Event()
+    send_raw = run.mux.send_raw
+
+    async def _slow_evaluate(
+        method: str, params: dict[str, Any] | None = None, session_id: str | None = None
+    ) -> dict[str, Any]:
+        if method == "Runtime.evaluate":
+            await answer_stale_read.wait()
+            return {
+                "result": {
+                    "value": {"url": "https://example.com/old", "title": "Old", "favicon": None}
+                }
+            }
+        return await send_raw(method, params, session_id)
+
+    monkeypatch.setattr(run.mux, "send_raw", _slow_evaluate)
+    # The stale read starts on a page that was itself navigated to, so each visit must be its own.
+    run.mux.emit(
+        {
+            "method": "Page.frameNavigated",
+            "sessionId": run.page_session,
+            "params": {"frame": {"url": "https://example.com/old"}},
+        }
+    )
+    run.mux.emit(
+        {"method": "Page.domContentEventFired", "sessionId": run.page_session, "params": {}}
+    )
+    await _settle()
+    run.mux.emit(
+        {
+            "method": "Page.frameNavigated",
+            "sessionId": run.page_session,
+            "params": {"frame": {"url": "https://example.com/new"}},
+        }
+    )
+    answer_stale_read.set()
+    await _settle()
+    run.frame("<jpeg>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    assert (run.viewer.sent[0]["url"], run.viewer.sent[0]["title"]) == (
+        "https://example.com/new",
+        "Ex",
+    )
+
+
+@pytest.mark.regression
+async def test_a_page_restored_from_the_back_forward_cache_is_reread_without_a_dom_content_event() -> (
+    None
+):
+    run = _Run()
+    await run.start()
+    run.mux.responses["Runtime.evaluate"] = {
+        "result": {
+            "value": {"url": "https://example.com/back", "title": "Back", "favicon": _FAVICON}
+        }
+    }
+
+    run.mux.emit(
+        {
+            "method": "Page.frameNavigated",
+            "sessionId": run.page_session,
+            "params": {
+                "frame": {"url": "https://example.com/back"},
+                "type": "BackForwardCacheRestore",
+            },
+        }
+    )
+    await _settle()
+    run.frame("<jpeg>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    assert (run.viewer.sent[0]["url"], run.viewer.sent[0]["title"]) == (
+        "https://example.com/back",
+        "Back",
+    )
+
+
+async def test_a_navigation_that_names_no_address_keeps_the_last_one_until_the_tab_is_reread() -> (
+    None
+):
+    run = _Run()
+    await run.start()
+
+    run.mux.emit({"method": "Page.frameNavigated", "sessionId": run.page_session, "params": {}})
+    run.frame("<jpeg>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    assert run.viewer.sent[0]["url"] == "https://example.com/"
+
+
+async def test_the_viewers_input_drives_the_page_it_sees() -> None:
+    run = _Run()
+    await run.start()
+
+    run.viewer.say(
+        type="mouse", event="mousePressed", x=10, y=20, button="left", clickCount=1, junk=1
+    )
+    run.viewer.say(type="key", event="keyDown", key="a", text="a", modifiers=0)
+    run.viewer.say(type="text", text="hello wörld")
+    run.viewer.say(type="resize", width=640, height=480)
+    run.viewer.say(type="unknown")
+    run.viewer.leave()
+    await run.finish()
+
+    session = run.page_session
+    assert (
+        "Input.dispatchMouseEvent",
+        {"type": "mousePressed", "x": 10, "y": 20, "button": "left", "clickCount": 1},
+        session,
+    ) in run.mux.calls
+    assert (
+        "Input.dispatchKeyEvent",
+        {"type": "keyDown", "key": "a", "text": "a", "modifiers": 0},
+        session,
+    ) in run.mux.calls
+    # A phone's soft keyboard commits text, inserted as one edit on the same page.
+    assert ("Input.insertText", {"text": "hello wörld"}, session) in run.mux.calls
+    assert run.mux.params_for("Page.startScreencast")[-1] == {
+        "format": "jpeg",
+        "quality": 72,
+        "maxWidth": 640,
+        "maxHeight": 480,
+    }
+
+
+async def test_the_view_follows_the_agent_to_another_tab() -> None:
+    run = _Run(pages=["t1", "t2"])
+    await run.start()
+    first = run.page_session
+
+    run.host.move_focus("t2")
+    await run.attached(2)
+    run.frame("<second>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    assert first in run.mux.detached
+    assert ("Page.stopScreencast", None, first) in run.mux.calls
+    assert run.mux.params_for("Target.attachToTarget")[-1] == {"targetId": "t2", "flatten": True}
+    assert run.viewer.sent[0]["data"] == "<second>"
+
+
+async def test_when_its_page_closes_the_view_moves_to_what_is_left_then_ends() -> None:
+    run = _Run(pages=["t1", "t2"])
+    await run.start()
+    first = run.page_session
+
+    run.host.pages.remove("t1")
+    run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": first}})
+    await run.attached(2)
+    run.host.pages.clear()
+    run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": run.page_session}})
+    await run.finish()
+
+    assert run.mux.params_for("Target.attachToTarget")[-1] == {"targetId": "t2", "flatten": True}
+    assert ("Page.stopScreencast", None, first) not in run.mux.calls
+    assert run.mux.closed is False
+
+
+async def test_a_session_torn_down_under_the_view_ends_it_cleanly() -> None:
+    run = _Run()
+    await run.start()
+
+    # Teardown disposes the page, then closes the connection the next page lookup rides.
+    run.host.connection_gone = True
+    run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": run.page_session}})
+    await run.finish()
+
+    assert run.task is not None and run.task.exception() is None
+
+
+async def test_a_viewer_leaving_stops_the_screencast_and_lets_go_of_the_page() -> None:
+    run = _Run()
+    await run.start()
+    page = run.page_session
+
+    run.viewer.leave()
+    await run.finish()
+
+    assert ("Page.stopScreencast", None, page) in run.mux.calls
+    assert run.mux.detached == [page]
+    assert run.mux.sinks == []
+    assert run.mux.closed is False
+
+
+async def test_the_connection_closing_ends_the_view_without_another_word_to_the_engine() -> None:
+    run = _Run()
+    await run.start()
+    sent = len(run.mux.calls)
+
+    await run.mux.close()
+    await run.finish()
+
+    assert len(run.mux.calls) == sent
+
+
+async def test_a_page_that_will_not_let_go_is_left_to_the_sessions_teardown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    await run.start()
+    warning = MagicMock()
+    monkeypatch.setattr(log, "warning", warning)
+    run.mux.send_error = CdpCommandError({"message": "Target closed"})
+
+    run.viewer.leave()
+    await run.finish()
+
+    assert warning.call_args.kwargs == {"error_type": "CdpCommandError"}
+
+
+async def test_a_session_with_no_page_open_shows_nothing() -> None:
+    run = _Run(pages=[])
+
+    await screencast.run_live_view(cast(Any, run.host), run.session, cast(Any, run.viewer))
+
+    assert run.mux.attached == []
+    assert run.viewer.sent == []
+
+
+async def test_a_page_whose_read_names_nothing_streams_without_a_tab() -> None:
+    run = _Run()
+    run.mux.responses["Runtime.evaluate"] = {"result": {"value": 5}}
+    await run.start()
+
+    run.frame("<jpeg>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    sent = run.viewer.sent[0]
+    assert (sent["url"], sent["title"], sent["favicon"]) == (None, None, None)
+
+
+async def test_a_tab_read_that_fails_is_warned_about_and_the_last_tab_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    await run.start()
+    warning = MagicMock()
+    monkeypatch.setattr(log, "warning", warning)
+    answer = run.mux.send_raw
+
+    async def _no_context(
+        method: str, params: Any = None, session_id: Any = None
+    ) -> dict[str, Any]:
+        if method == "Runtime.evaluate":
+            raise CdpCommandError({"message": "Execution context was destroyed."})
+        return await answer(method, params, session_id)
+
+    monkeypatch.setattr(run.mux, "send_raw", _no_context)
+    run.mux.emit(
+        {"method": "Page.domContentEventFired", "sessionId": run.page_session, "params": {}}
+    )
+    await _settle()
+    run.frame("<jpeg>")
+    await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
+    run.viewer.leave()
+    await run.finish()
+
+    sent = run.viewer.sent[0]
+    assert (sent["url"], sent["title"], sent["favicon"]) == ("https://example.com/", "Ex", _FAVICON)
+    assert warning.call_args.kwargs == {"error_type": "CdpCommandError"}
+    assert "Could not read the live page's tab" in warning.call_args.args[0]
+
+
+_ON_ITS_PAGE = {
+    "Page.enable",
+    "Page.startScreencast",
+    "Page.stopScreencast",
+    "Page.screencastFrameAck",
+    "Runtime.evaluate",
+    "Input.dispatchMouseEvent",
+    "Input.dispatchKeyEvent",
+}
+
+
+async def test_everything_the_view_does_to_its_page_rides_its_own_page_session() -> None:
+    run = _Run()
+    await run.start()
+    run.frame("<jpeg>")
+    run.viewer.say(type="mouse", event="mouseMoved", x=1, y=2)
+    run.viewer.say(type="key", event="keyUp", key="a")
+    run.viewer.say(type="resize")
+    await _settle()
+    page = run.page_session
+    run.viewer.leave()
+    await run.finish()
+
+    on_page = [c for c in run.mux.calls if c[0] in _ON_ITS_PAGE]
+    assert {c[0] for c in on_page} == _ON_ITS_PAGE
+    assert all(session == page for _, _, session in on_page)
+    assert (
+        "Runtime.evaluate",
+        {"expression": screencast._PAGE_META_JS, "returnByValue": True},
+        page,
+    ) in run.mux.calls
+    assert run.mux.params_for("Page.startScreencast")[-1] == {
+        "format": "jpeg",
+        "quality": 72,
+        "maxWidth": BROWSER_VIEWPORT_WIDTH,
+        "maxHeight": BROWSER_VIEWPORT_HEIGHT,
+    }
+
+
+async def test_a_view_that_closes_logs_which_session_it_watched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorded = MagicMock()
+    monkeypatch.setattr(log, "set", recorded)
+    for pages, ends in ((["t1"], "leave"), ([], "nothing to show")):
+        recorded.reset_mock()
+        run = _Run(pages=pages)
+        if ends == "leave":
+            await run.start()
+            run.viewer.leave()
+            await run.finish()
+        else:
+            await screencast.run_live_view(cast(Any, run.host), run.session, cast(Any, run.viewer))
+
+        recorded.assert_called_with(
+            browser={"session_id": run.session.session_id, "operation": "live_view_closed"}
+        )
+
+
+async def test_a_viewer_whose_socket_closed_under_a_read_ends_the_view_cleanly() -> None:
+    run = _Run()
+    run.viewer.closed_under_read = True
+    await run.start()
+
+    run.viewer.leave()
+
+    await run.finish()
+
+
+async def test_a_page_that_never_answers_its_attach_fails_the_view_inside_the_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(screencast, "BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS", 0.01)
+    run = _Run()
+    run.mux.hang_on = "Target.attachToTarget"
+
+    with pytest.raises(CDPTimeoutError):
+        await screencast.run_live_view(cast(Any, run.host), run.session, cast(Any, run.viewer))
+
+
+@pytest.mark.parametrize("hangs", ["Page.stopScreencast", "Target.detachFromTarget"])
+async def test_a_page_that_never_lets_go_is_left_inside_the_budget(
+    monkeypatch: pytest.MonkeyPatch, hangs: str
+) -> None:
+    warning = MagicMock()
+    monkeypatch.setattr(log, "warning", warning)
+    run = _Run()
+    await run.start()
+    monkeypatch.setattr(screencast, "BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS", 0.01)
+    run.mux.hang_on = hangs
+
+    run.viewer.leave()
+    await run.finish()
+
+    assert "left its page attached" in warning.call_args.args[0]
+    assert warning.call_args.kwargs == {"error_type": "CDPTimeoutError"}
+
+
+async def test_a_finished_side_task_leaves_the_views_set() -> None:
+    background: set[asyncio.Task[Any]] = set()
+
+    async def _done() -> None:
+        return None
+
+    screencast._spawn(background, _done())
+    assert len(background) == 1
+    await _settle()
+
+    assert background == set()

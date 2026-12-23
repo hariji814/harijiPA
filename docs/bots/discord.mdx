@@ -1,0 +1,89 @@
+---
+title: "Discord bot"
+description: "Create a Discord application and run harijiPA's Discord bot from source against your local API."
+icon: "/images/icons/discord.webp"
+---
+
+The Discord bot keeps an open connection to Discord's gateway, so it needs no public URL.
+
+Do the [shared bot setup](/bots/overview#shared-setup) first. You also need a [Discord developer account](https://discord.com/developers/applications).
+
+## Step 1: Create a Discord Application
+
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications)
+2. Click **New Application** and give it a name
+3. Navigate to the **Bot** section and click **Add Bot**
+4. Under **Privileged Gateway Intents**, enable:
+   - **Message Content Intent**
+   - **Server Members Intent** (optional)
+5. Copy the **Bot Token**
+
+## Step 2: Configure OAuth2 Scopes
+
+1. Go to **OAuth2 → URL Generator**
+2. Select scopes: `bot` and `applications.commands`
+3. Select bot permissions: **Send Messages**, **Use Slash Commands**, **Read Message History**
+4. Copy the generated URL and use it to invite the bot to your server
+
+## Step 3: Set Up OAuth for Account Linking
+
+This enables users to link their Discord account from the harijiPA web app via OAuth instead of the `/auth` bot command.
+
+1. In your Discord application, go to **OAuth2**
+2. Under **Redirects**, add:
+   ```
+   http://localhost:8000/api/v1/platform-auth/discord/callback
+   https://your-api-domain.com/api/v1/platform-auth/discord/callback
+   ```
+3. Copy your **Client ID** (shown at the top of the OAuth2 page)
+4. Click **Reset Secret** to generate a **Client Secret** and copy it
+
+Add to `apps/api/.env`:
+
+```bash
+DISCORD_OAUTH_CLIENT_ID=your_client_id
+DISCORD_OAUTH_CLIENT_SECRET=your_client_secret
+```
+
+<Note>
+  The Client ID here is the same as your `DISCORD_CLIENT_ID` used by the bot,
+  it's the application ID, not a separate credential.
+</Note>
+
+## Step 4: Add the bot's credentials
+
+In `apps/bots/.env`:
+
+```bash
+DISCORD_BOT_TOKEN=your_discord_bot_token
+DISCORD_CLIENT_ID=your_discord_client_id
+```
+
+## Step 5: Deploy slash commands
+
+Run once, and again whenever commands change:
+
+```bash
+nx run bot-discord:deploy-commands
+```
+
+## Step 6: Start the bot
+
+```bash
+nx dev bot-discord
+```
+
+## Things to try next
+
+- [Automate Gmail and Discord with harijiPA](https://heygaia.io/automate/gmail-discord)
+- [Automate Discord and Todoist with harijiPA](https://heygaia.io/automate/discord-todoist)
+
+## Troubleshooting
+
+| Problem                          | Solution                                                           |
+| -------------------------------- | ------------------------------------------------------------------ |
+| Bot doesn't respond to commands  | Run `nx run bot-discord:deploy-commands`, check bot permissions    |
+| Authentication link doesn't work | Check that `GAIA_BOT_API_KEY` is identical in `apps/bots/.env` and `apps/api/.env` |
+| Bot offline                      | Check that the process is running and `DISCORD_BOT_TOKEN` is valid |
+
+

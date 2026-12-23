@@ -1,0 +1,69 @@
+{
+  "slug": "todoist-drive",
+  "toolA": "Todoist",
+  "toolASlug": "todoist",
+  "toolB": "Google Drive",
+  "toolBSlug": "google-drive",
+  "tagline": "Attach files to Todoist tasks and create tasks from Drive activity automatically",
+  "metaTitle": "Todoist Google Drive Integration: Tasks from Docs and Sheets",
+  "metaDescription": "Get a Todoist task when Docs, Sheets, Slides, or PDFs are shared with you, with the file attached. harijiPA tracks review deadlines. See the setup steps.",
+  "keywords": [
+    "Todoist Google Drive integration",
+    "Todoist Drive automation",
+    "attach Drive file to Todoist task",
+    "Google Drive task creation",
+    "Todoist Drive sync",
+    "document task management Todoist"
+  ],
+  "intro": "Google Drive holds your documents, spreadsheets, and presentations, but knowing which files need attention and by when is a constant challenge. Todoist holds your tasks, but tasks without document context require you to hunt down the right file every time you sit down to work. The result is wasted time re-locating files and a disconnect between what you need to do and the materials you need to do it with.\n\nharijiPA bridges the two so file-related work stays connected to your task list. When a Google Doc is shared with you for review, harijiPA can create a task with a direct link to the document and a suggested due date. When you create a task that references a file, harijiPA can search Drive and attach the relevant document automatically. You can also ask harijiPA to create a new document and link it to an existing task in one command.\n\nThis suits knowledge workers who frequently review, edit, or produce documents as part of their workflow, and anyone who wants their task list to serve as the single entry point for all work, including document-centric tasks.",
+  "useCases": [
+    {
+      "title": "Create Todoist tasks when Drive files are shared with you",
+      "description": "When a Google Doc, Sheet, or Slide is shared with you, harijiPA automatically creates a task with the document title, sharer's name, and a direct link so review items always surface in your task inbox."
+    },
+    {
+      "title": "Attach Drive files to existing Todoist tasks",
+      "description": "Tell harijiPA to find and attach a document to a task by name or keyword. harijiPA searches your files, confirms the match, and appends the link to the task description so the file is always one click away."
+    },
+    {
+      "title": "Create documents from tasks",
+      "description": "When a task involves creating a new document, harijiPA can generate a blank Google Doc or one from a template in the appropriate folder and link it back to the task, giving you a head start without leaving your task manager."
+    },
+    {
+      "title": "Review deadline reminders for shared documents",
+      "description": "If a shared document includes a comment asking for feedback by a specific date, harijiPA extracts that deadline and sets the due date on the linked task so document review requests carry their deadlines."
+    },
+    {
+      "title": "Archive linked tasks on document completion",
+      "description": "When you mark a task done that is linked to a document, harijiPA can move the document to an archive folder, keeping your working folders clean and aligned with your task completion status."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Todoist and Google Drive to harijiPA",
+      "description": "Authorize both accounts in harijiPA's integration settings via OAuth. harijiPA only accesses files shared with you or in folders you explicitly grant access to."
+    },
+    {
+      "step": "Set up activity triggers and attachment preferences",
+      "description": "Tell harijiPA which file events should create tasks, new shares, comments requesting review, or file edits, and which project those tasks should land in."
+    },
+    {
+      "step": "harijiPA creates tasks, attaches files, and keeps both in sync",
+      "description": "harijiPA monitors file activity and task changes, creating tasks from file events and attaching links to tasks on demand. You can also ask harijiPA to audit which tasks are missing document links."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA search all of my files or only specific folders?",
+      "answer": "You can grant harijiPA access to all of your files or restrict it to specific folders during setup. Restricting to work folders is recommended to keep personal content out of the integration."
+    },
+    {
+      "question": "Does harijiPA support Shared Drives as well as personal files?",
+      "answer": "Yes. harijiPA can monitor any shared team spaces you have access to, creating tasks from file shares and comment requests within those shared workspaces."
+    },
+    {
+      "question": "What types of files trigger task creation?",
+      "answer": "By default harijiPA creates tasks for Google Docs, Sheets, Slides, and PDFs shared with you. You can expand or restrict this to specific file types and MIME types in your integration settings."
+    }
+  ]
+}

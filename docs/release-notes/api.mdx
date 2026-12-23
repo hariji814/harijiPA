@@ -1,0 +1,811 @@
+---
+title: "API Releases"
+description: "Version history and changelog for the harijiPA API backend, including new features, bug fixes, and performance improvements for each release."
+icon: "server"
+---
+
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
+
+### Features
+- **Daily and Weekly Briefs**: harijiPA reads every app you've connected, writes a brief that leads with what needs you, and sends it to the one chat app you choose. A brief can be shared as a link.
+- **Quiet Hours**: Choose the hours you don't want to be disturbed. Messages that can wait are held until your quiet hours end, and urgent ones still come through.
+- **Messages Go Where You Are**: A message harijiPA starts on its own goes to the app you're using right now, not to every linked app at once.
+- **A Chat for Every Tracked Todo**: Each tracked todo has its own conversation, and every run opens with what woke it. A todo that resolved quietly reopens when its thread comes back, and a todo's trigger can be limited to a number of fires or an end date.
+- **A Sharper Inbox Desk**: Mail is sorted into reply, waiting, act, FYI and junk, and the desk only wakes for mail that may need you. It drafts replies first, follows your standing rules on every run, and sends its findings in one daily brief.
+- **Runs Only When**: A workflow or todo can carry a condition such as "runs only when the email is from a customer". When the trigger fires, harijiPA checks the event and skips the run only when it's confident the event doesn't need you. harijiPA writes the condition itself when it creates a workflow.
+- **Workflows Remember What Worked**: After a successful run, a workflow saves the steps it took and replays them next time, which is faster and uses less of your allowance. Meeting Reminder and Meeting Briefing come with their steps ready.
+- **Add Any App From Chat**: Ask harijiPA for any app Composio supports, and once you approve, it's connected for you alone.
+- **Standing Permissions**: Allow an action for one task or one app, and harijiPA stops asking each time. In auto mode it asks only when it's genuinely unsure, and a permission you grant in chat still needs your approval.
+- **Longer Runs, Fewer Interruptions**: A run keeps going past its step limit while it's making progress. When it needs you, it asks once, waits, and continues with your answer. A chat, todo or workflow that stopped for a missing connection picks up once you connect it.
+- **Onboarding in Your Language**: Onboarding asks where you heard about harijiPA, and your first conversations are written in your language.
+
+### Improvements
+- **OpenAI by Default**: Chat and agents run on OpenAI, with OpenRouter as the fallback. Images are generated with gpt-image-2.
+- **Usage Stops at 100%**: When you reach your monthly allowance, harijiPA tells you, with the date it resets, instead of failing in the middle of a task. Bots relay the same message, and attachment limits are shown before you upload.
+- **Memory in Postgres**: Every vector harijiPA searches (memories, tools, todos, files) lives in Postgres. On harijiPA Cloud, memory is embedded with OpenAI. Self-hosted harijiPA keeps its local embedding model.
+- **Safer MCP Sign-ins**: Sign-in tokens are only sent to an MCP server over HTTPS, or plain HTTP on your local network.
+- **Data Retention**: Notifications are removed 90 days after they're created, and the stored outputs on tool cards older than 30 days are cleared.
+
+### Bug Fixes
+- **MCP Connections**: An expired MCP session reconnects, OAuth sign-ins keep working after the token expires, and a connect link opened from a chat app works without signing in to harijiPA first.
+- **Background Work**: A finished background result always reaches your chat, Stop ends the run, and a stalled model is replaced by another instead of hanging the chat.
+- **Calendar Triggers**: "N minutes before" triggers fire N minutes before the event, not 10.
+- **No Runaway Todos**: Repeated unread-page alerts, duplicate meeting fires and runaway todo workflows are fixed. A recurring todo that's waiting on you stops repeating until you answer.
+- **Browser Tasks**: An approved browser task runs, form tasks finish the form and message you once, and the live view works behind any proxy.
+- **Payments**: Dodo checkout stays inside the app, and a payer is never left without their plan.
+- **Calendar, Gmail and Notion**: A deleted event reads as not found, the primary calendar is read correctly, Gmail drafts read back correctly, and Notion databases and meeting notes load.
+- **Reliability**: Requests are still rate limited during a Redis outage instead of all failing, an overdue scheduled job runs right away, and very long conversations keep working.
+
+### Performance
+- **Faster Chat Turns**: Less waiting around the model call on web and bots, and a tracked todo recalls memories from its title instead of its whole brief.
+- **Lighter Streams**: The chat stream sends each card once, then only what changed, and picks up where it left off after a reconnect.
+
+</Update>
+
+<Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.25.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.25.0)
+
+### Features
+- **Simpler Self-Hosting**: `gaia up` does the whole setup in one step: it installs Docker if it's missing, pulls the published images and serves harijiPA on one port, with automatic HTTPS when you pass a domain. Every AI feature runs on the single provider you configure (OpenAI, OpenRouter, Gemini, Ollama, or any OpenAI-compatible URL), uploads and the code sandbox need no cloud accounts, and a self-hosted instance has no paywalls.
+- **Invite Your Household or Team**: On a self-hosted instance the first account is the admin, who can create single-use invite links. Each person gets their own private harijiPA, and you can bring your own Composio key for integrations.
+- **Paid-Only harijiPA**: Hosted harijiPA no longer has a free plan. Without an active subscription you can't chat on any surface, run or enable workflows, or link a bot. New users answer two questions, pick a plan and pay, choose where harijiPA texts them, and land in a "Getting started" conversation.
+- **A Rebuilt Browser Agent**: Browser tasks were rebuilt and work from the web app or a bot. Each step shows as a card with a photo, the run works in the background while the chat keeps going, and at a login, CAPTCHA or payment you get a live view and the run waits until you say you're done. Stop works from every surface.
+- **The Inbox Desk**: Once you connect Gmail, a tracked todo triages your mail every morning: it opens a sub-todo for each thread that needs you, saves reply drafts and sends you a briefing. It replaces Inbox Triage, and feedback like "stop showing me newsletters" becomes a standing rule it follows from then on.
+- **Standing Instructions**: Give harijiPA instructions for every conversation or for one app, like "for Gmail, draft replies formally and never archive". harijiPA can save one when you state a lasting preference, but nothing it writes is kept until you approve the exact text.
+- **A Texting Voice**: Replies are short and matched to how you write, and harijiPA can answer with a reaction or stay quiet when an update isn't worth a message. Charts, tables and steps render as real components again. The chat agent now runs on OpenAI's gpt-5.6-luna on every plan.
+- **Several Accounts per Integration**: Connect up to five accounts per integration, such as two Gmail inboxes. One is the primary, you can say "send it from work@acme.com" to pick another, and triggers fire for every account.
+- **Five New Integrations**: Cal.com, Calendly, Outlook, Jira and Dropbox.
+- **Tracked Todos Report Back**: When a scheduled or triggered tracked todo finishes, its result goes to your chat app once, and only when it found something you need to know or decide. Every run is a full agent run that works from the todo's notes, and a todo can now watch a specific resource, such as one GitHub repo's pull requests.
+- **Claude Code and OpenCode in Your Sandbox**: In early access, harijiPA can hand long coding work to Claude Code or OpenCode in your own sandbox and gets woken when the run finishes, asks a question, needs a permission or fails. It needs a paid plan.
+- **First-Steps Checklist**: Four starter steps (say hi, connect an integration, link Telegram or WhatsApp, create a workflow) that tick off from what you've actually done.
+- **WhatsApp Messages After 24 Hours**: Proactive messages sent more than 24 hours after you last wrote now go out as an approved template instead of being lost.
+
+### Improvements
+- **Approvals on Chat Apps**: On Telegram, WhatsApp, Slack, Discord and iMessage, harijiPA asks you to reply YES or NO instead of pointing at a card that doesn't exist there, and understands your typed reply.
+- **Approval Cards Are the Confirmation**: Approving the card runs the action, so harijiPA no longer asks you to confirm twice. Calendar events are created as soon as you approve.
+- **More Actions Ask First**: Destructive GitHub and Slack operations now go through approval too.
+- **One Limit for Recurring Schedules**: Recurring reminders, workflows and tracked todos can repeat at most once an hour, and every place that takes a schedule says so in plain words. If your subscription lapses they pause instead of hitting the paywall every tick, and resume when you subscribe.
+- **Summaries Keep Your Place**: When a long conversation is compacted, the summary records what was done, with exact ids and links, and the task in progress is kept word for word.
+
+### Bug Fixes
+- **Uploads in an Existing Chat**: Files uploaded inside a chat are attached to it again, so harijiPA reads the real file instead of a one-line description.
+- **Send Files Without Text**: A message with only attachments now gets a reply instead of an error.
+- **No Lost Turns**: Your message is saved as soon as a turn starts, and asking for the same reminder twice returns the one you already have.
+- **Doubled Replies**: A model call that failed and retried no longer shows its text twice.
+- **Stuck Bot Chats**: A bot conversation holding one very long reply answered every new message with an error; those chats work again, and replies no longer fill up with message-break markers.
+- **"Already On It" When Nothing Was Running**: harijiPA now knows whether its background work is really running, so a retry actually runs.
+- **Stop Means Stop**: Stopping a task also stops the background subagents it started.
+- **Missing Integrations**: An integration that no longer exists no longer replaces your answer with "I couldn't write up the result", and asking for an unconnected app gets one clear answer instead of a retry loop.
+- **Inbox Desk Reads the Primary Inbox**: The desk fetched nothing and reported "nothing new"; it now reads new mail in your Primary inbox.
+- **MCP Tools**: Tools whose arguments start with an underscore receive them, and an MCP tool named like one of harijiPA's own is renamed instead of hidden.
+- **Faster Signup**: Signing up no longer waits on the welcome email, which could stall it for over a minute.
+- **Tracked Todos Close Themselves**: A tracked todo completes when its work is clearly resolved, and adding two watches at once no longer fails with "Try again".
+- **Security Fixes**: Chat, upload and session routes return 404 for a conversation you don't own, and a tool no longer runs when a check before it, including the approval gate, fails.
+
+### Performance
+- **Faster First Token**: The context reads that gate a chat reply are cached, so replies start sooner.
+- **Memory Recall Doesn't Hold Up Chat**: Recall gives up after five seconds instead of adding 30 to 40 seconds when the embedding service is overloaded, and its ranking step does half the work.
+
+</Update>
+
+<Update label="Sep 13, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.23.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.23.0)
+
+### Features
+- **Todos That Watch for Events**: A tracked todo waiting on something outside harijiPA, such as an email reply, a calendar event, a Linear issue change or a new sheet row, subscribes to it and runs the moment it happens. harijiPA sets these watches on its own.
+- **Google Drive and Gmail Attachments**: Connect Google Drive, and ask harijiPA to "draft an email to Priya with the Q4 deck from my Drive attached". It can attach a Drive file, a file from the chat, or any downloadable URL to a real Gmail draft.
+- **Reminders Come Back to Their Chat**: A reminder or tracked todo is delivered into the chat that created it, on that chat's own platform, and harijiPA remembers it fired when you reply.
+- **Quick Web Answers**: harijiPA searches the web and reads a page itself for quick questions like weather, prices or "summarize this link", so they're answered faster.
+- **Your Own MCP Servers From Chat**: Ask harijiPA to add a remote MCP server by URL. After you approve, the connect card takes the server's token and connects on the spot, and MCP servers on your paired machine become available to the agent.
+- **Workflows That Remember What Worked**: A workflow starts each run with a short record of the last one, and when a run's steps would work the same way tomorrow, later runs replay them in one model call.
+- **Tracked Todo Notes as Files**: A tracked todo's notes are two files, canvas.md and activity.md, that harijiPA edits directly.
+
+### Bug Fixes
+- **Google Calendar in Chat**: Fetching events, day summaries and finding or creating events had been returning nothing; they work again, including "what's on my calendar?".
+- **Meeting Workflows**: Calendar-triggered workflows like meeting reminders and briefings failed before starting for users with tracked todos; they run again.
+- **One Chat Per DM**: A bot DM is one conversation on every platform, so harijiPA can see the briefing it just sent when you ask about it.
+- **No Charge for Discarded Answers**: You were billed for a hidden second reply harijiPA sent only to warm the model's cache. That replay is gone, and each conversation now stays on one model provider so it keeps reading from the cache.
+- **Handoffs With Other App Names**: A Gmail draft that mentioned another service, like a github.com link, no longer gets rejected.
+- **Cleaner Workflow Instructions**: Workflows harijiPA creates for you no longer start their instructions with a copy of their schedule.
+- **Your Profile Stays Intact**: A memory check could overwrite your profile with a placeholder; it now keeps the original instead.
+- **Hourly Digests**: One oversized todo no longer stops everyone's dormant and expired todo digest.
+
+</Update>
+
+<Update label="Aug 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.22.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.22.0)
+
+### Features
+- **Approvals Before Destructive Actions**: harijiPA now pauses and asks you first before running a tool that deletes, sends, or overwrites something, and remembers the per-tool permissions you set.
+- **Device Bridge**: A secure local bridge lets harijiPA reach MCP servers and files on your own machine, so it can work with what's actually on your computer.
+- **Documents Read In-House**: Text-based PDFs, plus DOCX, XLSX, PPTX, and CSV files, are now extracted on our own servers rather than sent to a cloud parser, so attachments process faster. Scanned and image-based PDFs are the exception — they still go to a third-party OCR service, because reading them requires it.
+- **Images and Screenshots**: harijiPA reads images natively, keeps the screenshots it takes, and can download files from a URL to work with them.
+- **Gmail Inbox Summary**: A dedicated tool summarizes your inbox, with cleaner email bodies so long threads read properly.
+- **Plans and Usage Limits**: Free accounts now have clear daily caps and Pro runs on cost-based limits, with usage tracked per turn instead of guessed.
+- **Upgrade From the Conversation**: Ask harijiPA to upgrade and it hands you a real checkout link for Pro, instead of pointing you at a pricing page.
+- **Ask About Your Own Billing**: harijiPA can now answer "am I on Pro?", what you pay, when you renew, and what you were recently charged, from your live subscription rather than a canned pricing link — it will never cancel, refund, or discount anything on its own.
+- **iMessage as a Platform**: Link your number and talk to harijiPA over iMessage like any other chat platform, included with Pro.
+- **A Faster Default Model**: DeepSeek V4 Flash 0731 is the new default model on every tier.
+- **Lifecycle Emails**: A new email engine sends onboarding and nurture sequences, built on a provider-agnostic email service.
+- **Better Workflow Creation**: Creating a workflow now runs through a structured pipeline that discovers the integrations it needs instead of guessing at them.
+
+### Improvements
+- **Model Failover That Holds Context**: Each turn resolves one model lane up front, so a provider failure now falls over cleanly without dropping your queued messages or a pending approval.
+- **Replies That Sound Less Like AI**: harijiPA's writing is scored against a list of AI tells — em dashes, the "it's not X, it's Y" construction — and the prompt no longer models the habits it tells the model to avoid.
+- **Fresher Trigger Catalog**: Every app trigger's schema and slug is back in sync with the live Composio catalog, so event-based workflows fire on the right shape of data, and removing a trigger that's already gone no longer errors.
+- **Dormant Workflows Pause Themselves**: A daily sweep pauses active workflows for accounts that have gone quiet, so nothing keeps firing in the background months after you stopped using it. They resume automatically the next time you log in.
+- **License**: harijiPA is licensed under the MIT License.
+
+### Bug Fixes
+- **Reminders Search**: Searching your reminders failed on every call; it works again.
+- **Email Triggers Don't Stampede**: A busy inbox now batches into a single agent run instead of one run per message, which previously burned a day's usage in minutes.
+- **Quiet Background Runs**: Scheduled workflow runs no longer email you about hitting a limit, and no longer run before you've finished onboarding.
+- **Workflow Reset**: Resetting a system workflow to its default now actually uses the new prompt instead of quietly running the old one.
+- **Reliable Scheduled Workflows**: Scheduled runs reschedule correctly and no longer fail on tool results that couldn't be serialized.
+- **Failed Runs Are Reported as Failed**: A workflow run that errored used to be recorded as a success, which meant broken workflows kept firing forever instead of being retired.
+- **No More Stray Markers in Replies**: The internal marker harijiPA uses to split a long answer into separate messages sometimes reached you as literal text; every outbound path now runs through one parser.
+- **The Worker Acts on What You Asked**: Longer tasks are handed to the background agent using your original wording, instead of a paraphrase that could drift from the request.
+- **Unconnected Integrations**: Asking about an app you haven't connected now returns a clear message instead of an error.
+- **Calendars With Special Characters**: Calendar and event IDs are URL-encoded everywhere, fixing 404s on calendars whose IDs contain special characters.
+- **Sandbox Resume**: Resuming a code sandbox that had been evicted no longer 404s.
+- **Memory Hygiene**: A memory is only retired when a newer one genuinely restates it, so facts about you stop disappearing.
+- **No Internal Paths in Replies**: harijiPA no longer leaks internal server file paths into its answers.
+- **Platform Results Are Continuable**: Results delivered to a linked platform are now recorded in the conversation, so you can reply and keep going.
+- **Security Fixes**: Audited SSRF, IDOR, auth, and webhook findings across the codebase were remediated, along with 192 of 196 outstanding dependency advisories.
+
+### Performance
+- **Cheaper, Faster Turns**: The prompt prefix is now stable across a conversation, so follow-up turns hit the provider's cache instead of re-paying for the whole history.
+- **Leaner Tool Results**: Large tool outputs are compacted into a digest before they reach the model, keeping long tool chains fast.
+- **Long Conversations Stay Light**: Saved conversation state no longer stacks a fresh copy of the system prompt on every run, which had been quietly growing the cost of every follow-up.
+- **Steadier Memory Search**: Embedding and vector writes are now bounded, fixing the file-handle exhaustion that could stall memory lookups under load.
+
+### Infrastructure
+- **Safer Deploys**: Every build now gets a permanent tag, so rolling back means returning to an exact known-good version. If a build never makes it to production, we get alerted instead of never noticing.
+- **A Faster CI Gate**: Checks on a pull request dropped from 13.4 to 8.9 minutes. Five of them had been quietly measuring an easier thing than they claimed to; they now measure the real one.
+- **One Branch**: The `develop` branch is gone. Everything merges straight to `master`.
+- **Silenced Warnings Have to Explain Themselves**: Every ignored lint or type error now records why it's there, and the cleanup removed all the stale ones nobody could account for.
+- **Everything Logs the Same Way**: API, bots, and background workers now share one logging format, and the alerts were rewritten so that when one fires, it says what actually broke.
+- **Tests That Run the Real Agent**: We can now drive the agent end to end and get the same result every time, so tests exercise real behaviour instead of stand-ins.
+- **A Typed Database Layer**: All 33 collections go through typed code now, and model pricing moved into the codebase instead of a table that could quietly drift out of date.
+- **Easier Self-Hosting**: Simpler local setup, a configurable sandbox region for EU deployments, and one identity for all secrets.
+
+### Documentation
+- **Privacy Policy and Terms**: Both rewritten from scratch to describe what harijiPA actually stores, processes, and shares.
+
+</Update>
+
+<Update label="Jun 30, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+## [API v0.21.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.21.0)
+
+### Features
+- **Automatic Model Fallback**: If your selected model fails — for example a paid model that runs out of provider credits — harijiPA retries transient errors and then falls back to the default model, so the turn still completes instead of erroring out.
+- **Resilient Web Search**: Web search now fails over across multiple providers (Exa, SearXNG, Tavily, Brave, and DuckDuckGo), so it keeps working when one is rate-limited or down. Webpage fetching in production was also repaired.
+- **Workflow Results in Your Chats**: When a workflow finishes, its result now arrives as a real, continuable message in harijiPA's voice inside your linked platform conversations — not just a templated "workflow done" notification.
+- **Richer Marketplace Listings**: Publishing a custom integration now auto-generates tailored "What you can do", "How it works", and FAQ content instead of falling back to generic copy.
+- **Shorter Connect Links**: Integration connect links are now short, single-use codes on the branded domain instead of long token URLs.
+- **Per-Server MCP Icons**: MCP server icons now resolve per host, so servers that share a domain each get their own favicon.
+
+### Performance
+- **Faster Agent State**: Reworked conversation checkpoint storage to remove O(N²) growth, keeping long conversations fast.
+- **Faster Code Sandbox**: A more reliable sandbox file mount cut cold starts from roughly 76–104s to about 31s, and warm starts to about 2s.
+
+</Update>
+
+<Update label="Jun 21, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+## [API v0.20.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.20.0)
+
+### Features
+
+- **Real-Time Voice Mode**: Talk to harijiPA in a live, full-duplex call powered by LiveKit. A dedicated voice worker bridges your audio to the same agent that runs text chat, so voice has the full toolset — harijiPA acknowledges right away, then narrates the answer as it works.
+- **Smarter Paid Model**: Paid plans now run on MiniMax M3 (free plans stay on Gemini), with reasoning enabled and provider routing hardened so tool calls and long answers stay reliable.
+- **Model Thinking in Chat**: harijiPA streams its reasoning alongside each step and shows it as a collapsible Thinking row inside the tool card, so you can see how it reached an answer.
+- **User Skills in Settings**: Create, edit, and manage your own skills from a dedicated settings page.
+
+### Bug Fixes
+
+- **MCP Connections**: Migrated OAuth to the official SDK with more reliable auth detection, dynamic registration, and a smoother post-connect flow, plus repaired marketplace data.
+- **Integrations**: Unified per-user cache invalidation so connected integrations are discovered consistently by the agent.
+- **Agent Reliability**: Clearer agent prompting for more reliable generated UI and result surfacing, with subagent conversation history now persisted across turns.
+- **Code Sandbox**: Repaired the sandbox lifecycle and native files API, and hardened the coding tools.
+- **Background Worker**: The ARQ worker now rides out JuiceFS stalls instead of wedging, and the embedding sidecar uses less memory.
+
+</Update>
+
+<Update label="Jun 14, 2026" description="API, Web, CLI">
+
+## [API v0.19.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.19.0)
+
+### Features
+- **Local Memory Engine**: Rebuilt memory from the ground up as a fully local engine, replacing the previous cloud memory provider. Recall makes no external calls on the read path, so it is faster and more private.
+- **Four Kinds of Memory**: harijiPA now organizes what it learns into facts filed in folders, a dated journal of what happened over time, auto-maintained core documents about you, and an entity graph of the people, tools, and projects in your life. See the [memory guide](/guides/memory) for how each one works.
+- **Sharper Recall**: Hybrid semantic and keyword search with local reranking surfaces the right memory even when your request never names it directly.
+- **Memory Tools for the Agent**: harijiPA can search your memory, journal, and past conversations, and add, update, or forget specific facts on request, each shown inline as a card in chat.
+- **Conflict-Aware Updates**: When new information replaces something harijiPA already knew, it updates the fact and keeps a version history instead of piling up duplicates.
+
+</Update>
+
+<Update label="Jun 13, 2026" description="API, Web, Mobile, Bots, CLI">
+
+## [API v0.18.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.18.0)
+
+### Features
+- **Code Sandbox**: Agents now run code in an isolated sandbox environment, making data analysis, scripting, and file generation safer and more reliable.
+- **Self-Managing Agent Workspace**: harijiPA maintains its own working files across a task, so multi-step work carries context from one step to the next.
+- **Notification Tools**: Agents can proactively send you notifications when something needs your attention.
+- **Agent-Generated Files**: harijiPA can create files during a task and deliver them straight to you, including over Discord, Slack, Telegram, and WhatsApp.
+- **harijiPA Self-Knowledge**: A dedicated subagent lets harijiPA answer questions about its own features and how to use them.
+- **Per-Integration Custom Instructions**: Add your own instructions to any connected integration to tailor how harijiPA uses it.
+- **Quick Actions and Community Workflows**: Refreshed quick actions plus a seeded set of community workflows to start from.
+
+### Bug Fixes
+- **Overdue Reminders**: Reminders that fell past due are now settled and re-armed correctly instead of being skipped.
+- **Disconnected Integrations**: Logged-in users are no longer shown a login prompt when an integration simply needs reconnecting.
+- **MCP Connections**: More resilient MCP sessions with transparent reconnects and instant OAuth.
+- **Web Research**: Prevented fabricated URLs in web search and improved deep research result quality.
+- **Workflows and Todos**: Fixes across workflow execution, recurrence, and tracked todos.
+- **Security**: Patched six high-confidence vulnerabilities found during a security audit.
+
+### Performance
+- **Lower Chat Cost**: Byte-stable prompt caching cut chat-stream input cost by roughly 46% with more accurate billing.
+- **Leaner Backend**: Reduced backend memory usage by dropping unused heavy dependencies.
+
+</Update>
+
+<Update label="Apr 5, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.17.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.17.0)
+
+### Features
+- **WhatsApp Bot Integration**: Connect harijiPA to WhatsApp so you can chat with your agent directly from your phone's messaging app. See [bots overview](/bots/overview) for setup details.
+- **MCP Apps Builder**: Build and run custom [MCP-powered apps](/guides/adding-mcp-integrations) inside harijiPA conversations, letting agents render interactive UI components on the fly.
+- **Deep Research Tool**: Agents can now perform multi-step web research with source citations. Free-tier users get search fallbacks so everyone benefits.
+- **Artifacts**: Agents can generate and display rich content like documents, tables, and code in a dedicated panel alongside the conversation.
+- **Calendar Attendees and Google Meet**: Create calendar events with attendees and auto-generate Google Meet links, all from a single prompt.
+- **Custom Integration Context**: Integrations can now pull in relevant context automatically, giving agents better awareness when using your connected tools.
+- **Streaming Calendar Data**: Calendar information now streams to the frontend in real time, so you see results as they arrive instead of waiting for a full response.
+
+### Improvements
+- **Native Marketplace Integrations**: The [marketplace](/guides/marketplace) now highlights native integrations with dedicated cards, making them easier to discover and connect.
+
+### Bug Fixes
+- **Billing Address Country**: You can now edit the billing address country on the payments page.
+- **Backend Stability**: Resolved an issue that could cause brief service interruptions under heavy load.
+- **Web Crawl Reliability**: Improved timeout handling and batching when agents crawl web pages, reducing failures on large sites.
+- **MCP Connection Recovery**: MCP connections now automatically refresh expired tokens and display clear status messages when re-authentication is needed.
+- **Research Tool Caching**: Fixed caching and validation in the research tool so repeated queries return consistent results.
+
+### Performance
+- **Todos Performance**: Faster loading and smoother interactions across the [tasks and todos](/guides/tasks-todos) experience.
+
+</Update>
+
+<Update label="Feb 27, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.16.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.16.0)
+
+### Features
+- **System Workflows for Gmail and Google Calendar**: Auto-created workflows when connecting Gmail or Google Calendar, delivering ready-to-use automations out of the box
+- **LangChain Middleware, VFS, and Skills**: New middleware layer for LangChain integrations, a virtual file system abstraction, and first-class skills support for agents
+- **Workflow Prompt and Description Split**: Display descriptions and execution prompts are now separate fields, giving users clearer context while preserving precise agent instructions
+- **Docker Image Optimization**: Slimmed down API images by pruning unused dependencies and improving layer caching
+
+### Bug Fixes
+- **Google OAuth Production Settings**: Added missing client ID and secret to ProductionSettings for Google OAuth flows
+- **Dockerfile Ownership and Permissions**: Corrected file ownership for the libs directory so setuptools can create package metadata
+- **Explore Workflow Payload Hardening**: Fixed payload handling for the description/prompt split in explore workflows
+- **Deployment Script Updates**: Improved service verification and environment setup in deployment configurations
+
+</Update>
+
+<Update label="Feb 23, 2026" description="API, Web, Bots, CLI">
+
+## [API v0.15.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.15.0)
+
+### Features
+- **Bot Platform Endpoints**: Comprehensive API endpoints for bot platform integration, supporting Discord, Slack, and Telegram authentication and messaging
+- **Streaming Keepalives and Retries**: Server-sent keepalive events and client-side retry logic for transient streaming errors, with adjusted timeout thresholds
+- **Multi-Channel Notifications**: Push notifications to Telegram and Discord channels, letting harijiPA proactively reach users on their preferred platform
+- **Secure Platform Linking**: Token-based platform linking flow with WorkOS SSO return URL handling, enabling users to connect bot accounts to their harijiPA identity
+- **Bot API Key Authentication**: Dedicated middleware for bot API key auth, isolating bot traffic from user session auth
+- **Integration Status in Responses**: API responses now include integration connection status, surfaced in bot settings UI
+
+### Bug Fixes
+- **User ID Fallback**: Added user ID fallback from metadata in handoff and retrieval nodes, preventing orphaned conversations
+- **Subagent Web Search**: Resolved KeyError in subagent web search tool and OpenRouter credit handling
+- **MCP OAuth Validation**: Raises a clear error when OAuth tokens are missing in the MCP client instead of failing silently
+
+### Performance
+- **Agent Flow Latency**: Optimized agent execution flow to reduce tool-calling latency across all agent nodes
+
+</Update>
+
+<Update label="Feb 16, 2026" description="API, Web, Mobile, Desktop">
+
+## [API v0.14.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.14.0)
+
+### Features
+- **PostHog analytics** unified across frontend and backend for end-to-end event tracking
+- **Automatic workflow creation** lets harijiPA generate workflows from natural language descriptions
+- **Execution history** tracking and storage for all workflow runs
+- **MCP orchestration overhaul** with improved tool indexing, namespace normalization, and integration cleanup
+- **Pricing update** reflecting the new $30/month tier with adjusted usage limits
+
+### Bug Fixes
+- **Webhook idempotency** for DodoPayments, preventing duplicate processing of already-handled events
+- **Timezone-aware scheduled tasks** that reschedule past-due jobs instead of triggering Redis PSETEX errors
+- **MCP namespace normalization** resolving schema breakage and connection failures with PostHog and Twitter integrations
+- **Integration sidebar** fixes for display names and MCP-related rendering issues
+
+</Update>
+
+<Update label="Feb 1, 2026" description="API, Web">
+
+## [API v0.13.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.13.0)
+
+### Features
+- **Background Task Management**: Overhauled background task lifecycle with improved scheduling, status tracking, and message persistence handling
+- **MCP Bearer Token Authentication**: Integrations that require bearer tokens can now be connected directly, bypassing the OAuth flow entirely
+- **Integration Suggestion Search**: Smarter word-based matching when suggesting integrations, filtering stopwords and searching across name, description, and category
+- **Optional Bot Configuration**: Bot platform keys [Discord, Slack, Telegram] are now optional in production settings, so the API starts cleanly without all bot tokens present
+
+### Bug Fixes
+- **Subagent Stream Cancellation**: Users can now cancel long-running subagent and executor streams mid-flight instead of waiting for completion
+- **Integration Auth Data Sync**: Mismatches between stored integration documents and MCP config for auth requirements are detected and auto-corrected
+- **Build Workflow Project Detection**: Fixed affected-project checks in CI and added missing project type to the API configuration
+
+</Update>
+
+<Update label="Jan 29, 2026" description="API, Web, Mobile">
+
+## [API v0.12.1](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.12.1)
+
+### Features
+- **Voice Agent** added as a new monorepo app with shared Python and TypeScript libraries for real-time voice processing
+- **Discord, Slack, and Telegram bots** introduced with initial implementations and supporting API endpoints
+- **MCP Marketplace** with public integrations page for discovering and connecting third-party tools
+- **Push notifications** backend with device token registration, deregistration, validation, and per-device limit enforcement
+- **WebSocket notifications** with secure authentication via subprotocols for real-time event delivery
+- **Bearer token authentication** for mobile clients with configurable WorkOS redirect URIs
+- **Memory prompt optimization** for improved agent recall and context management
+- **System prompt management node** replacing message deletion, preserving memory messages across agent graph hooks
+
+### Bug Fixes
+- Fixed streaming issues causing dropped or duplicated messages
+- Resolved "no tool results" error when agent tools returned empty responses
+- Fixed mobile redirect URI to use settings configuration instead of hardcoded values
+- Temporarily disabled auto-loading of tools in production to prevent startup failures
+
+</Update>
+
+<Update label="Dec 21, 2025" description="API, Web, Mobile, Desktop">
+
+## [API v0.12.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.12.0)
+
+### Features
+- **Unread conversations**: Conversations with new messages are surfaced with unread indicators, including after onboarding flows and workflow executions
+- **Reply to message**: Users can reply directly to specific messages within a conversation, adding threaded context to chat interactions
+- **Abstract workflow steps**: Workflow step generation now uses abstract action descriptions instead of specific tool names, making workflows more portable and readable
+
+### Bug Fixes
+- **Workflow generation from todos**: Fixed workflow step generation that broke when creating workflows from todo items
+
+### Infrastructure
+- **Independent per-app versioning**: Migrated from monorepo-wide versioning to per-app release-please configuration, enabling each app to release on its own cadence
+- **Docker Compose deploy path**: Fixed production file path reference in the deploy workflow
+
+</Update>
+
+<Update label="Nov 23, 2025">
+
+# [v0.10.1](https://github.com/theexperiencecompany/gaia/releases/tag/v0.10.1)
+
+## Bug Fixes
+- **File uploads in chat**: Fixed an issue where messages with file attachments could not be sent, restoring full support for sending files alongside text in conversations
+- **Tool hashing and batch processing**: Improved the hash computation logic for tool initialization and optimized how tool updates are batched into ChromaDB, reducing redundant writes and improving reliability
+- **Message validation**: Tightened the message sending validation logic to correctly handle file upload payloads
+
+</Update>
+
+<Update label="Nov 22, 2025">
+
+# [v0.10.0](https://github.com/theexperiencecompany/gaia/releases/tag/v0.10.0)
+
+## Features
+- **Mem0 v2 migration**: Migrated the entire memory backend to the Mem0 v2 API, enabling graph-based memory with richer relationship modeling, bulk delete support, and an updated graph visualization and export UI
+- **Redesigned onboarding flow**: Added a multi-step onboarding experience with a progress indicator, a dedicated connections step, and an integration picker so new users can link their services during setup
+- **Onboarding OAuth persistence**: Onboarding state now persists across OAuth redirects, so users are returned to the correct step after connecting a third-party account
+- **Subscription settings UI**: Rebuilt the subscription management screen with a new layout, subscription illustration, and clearer plan details
+- **Discount code support**: Subscription checkout now accepts discount codes and uses hosted checkout sessions for a smoother payment experience
+- **Gmail import expansion**: Expanded Gmail import capabilities with async memory handling, letting harijiPA ingest and remember more of your email context
+- **Integration tools for the agent**: Added new integration-specific tools so the agent can interact with connected services more effectively
+
+## Improvements
+- **Settings menu redesign**: Reorganized the settings menu with nested tooltips and polished iconography for better navigation
+- **Chat accordion controls**: Added the ability to expand and collapse tool result sections in chat for a cleaner conversation view
+- **Pro button restyle**: Updated the Pro upgrade button styling for better visibility and consistency with the design system
+- **Pricing card updates**: Refreshed pricing bento cards with new labels, feature sets, and streamlined rendering logic
+- **Plan cleanup tooling**: Added a backend script to clean up legacy harijiPA Pro plans and update payment setup descriptions
+
+## Bug Fixes
+- Fixed IndexedDB message syncing that caused messages to appear out of order or duplicate in the sidebar
+- Fixed OAuth redirect security by validating the success parameter as a boolean string to prevent open redirect attacks
+- Fixed memory service issues related to the Mem0 v2 migration, including type annotation corrections and unused import cleanup
+- Fixed error handling for missing subscription or plan data on the payment summary screen
+- Fixed subscription creation error logging in the payment service
+- Fixed notification service import path in reminder tasks
+- Fixed follow-up action error handling to prevent noisy parse exception logs
+
+</Update>
+
+<Update label="Nov 18, 2025">
+
+# [v0.9.1](https://github.com/theexperiencecompany/gaia/releases/tag/v0.9.1)
+
+## Features
+
+- **Explore workflows**: Added a curated "explore" section for featured workflows, served from a new backend endpoint with caching, replacing the previous static dummy data across the landing page, use-cases pages, and workflows UI
+- **ComparisonTable redesign**: Enhanced the pricing comparison table with integration-aware props and an improved responsive layout
+- **Trello and ClickUp tools**: Introduced backend tool definitions, orchestrator prompts, and OAuth configuration for Trello board/card/list management and ClickUp spaces/tasks/time tracking
+- **Thinking bubble**: Added a ThinkingBubble component that surfaces the AI's intermediate reasoning steps in the chat interface
+
+## Bug Fixes
+
+- **Gemini empty response handling**: Fixed an issue where Gemini could return empty AI messages by adjusting subagent handoff patterns and preventing consecutive AIMessage sequences
+- **PostgreSQL checkpointer**: Resolved a connection pool issue in the LangGraph checkpointer by adding autocommit and prepare threshold options to the pool setup
+- **Reddit comments parsing**: Fixed a crash when Reddit returns unexpected dictionary structures in comments listings by adding defensive type checks in the after-hook
+- **Caching strategy for integrations**: Disabled stale and garbage collection timers on integration status queries to prevent serving outdated connection states
+
+## Improvements
+
+- **Workflows header and layout**: Added a dedicated WorkflowsHeader component, introduced reusable grid and section rendering helpers, and improved loading/error/empty states across the workflows pages
+- **Consolidated Reddit UI**: Merged separate Reddit post and comment section components into a single unified component
+- **Sidebar cleanup**: Removed the notifications button from the sidebar top buttons
+- **Import and lint cleanup**: Removed unused imports, fixed import ordering, and resolved lint warnings across multiple frontend components
+
+</Update>
+
+<Update label="Nov 17, 2025">
+
+# [v0.9.0](https://github.com/theexperiencecompany/gaia/releases/tag/v0.9.0)
+
+## Features
+
+- **Reddit integration**: Built a full Reddit tool with backend hooks for processing search results, posts, and comments. Added dedicated UI components for displaying Reddit content in chat, including search cards, post cards, comment cards, and created-post confirmations, all rendered inline with the conversation
+- **Grouped tool rendering**: Introduced a grouped tool data system in the chat bubble renderer so multiple Reddit tool calls are merged into a single cohesive section instead of appearing as separate blocks
+- **Request an Integration modal**: Added a floating "Request an Integration" button on the integrations page that opens a prefilled support modal, making it easy for users to ask for new service connections
+- **Integration connect cards**: Added inline connect cards for Google Calendar, Gmail, and chat integrations that appear contextually when harijiPA needs an unconnected service, guiding users through setup without leaving the conversation
+- **Configurable LLM model fields**: OpenAI and Gemini LLM clients now accept configurable model parameters during initialization, allowing dynamic model selection at runtime
+- **Redis Docker service**: Added a Redis container with health checks to the Docker Compose development stack
+
+## Bug Fixes
+
+- **Google service identifiers**: Normalized all Google integration identifiers to lowercase format across backend tool registry, OAuth config, and frontend icon mappings, fixing mismatches that prevented proper connection detection
+- **Slash command dropdown**: Virtualized the slash command dropdown for smoother scrolling, added locked-tool and integration-connect UI states, and fixed the dropdown to only show the integrations card when opened via button rather than during search
+
+## Improvements
+
+- **Calendar tool category rename**: Renamed the backend tool category from "calendar" to "google_calendar" with corresponding frontend alias mapping, improving clarity when multiple calendar providers are supported
+- **Pricing page refresh**: Unified pricing card styling to a single blurred variant, updated the comparison table layout, and added a new background wallpaper for a cleaner visual presentation
+- **Rate limit rebalancing**: Overhauled the feature rate limit configuration with rebalanced free and pro tier caps, renamed feature keys for consistency, and updated titles and descriptions
+- **Command menu enhancements**: Added an Integrations entry to the command menu and renamed "New Chat" to "Create a New Chat" for clarity
+- **Sentry SDK integration**: Enabled Sentry SDK logging in the backend initialization and added the LangGraph Sentry integration for better agent error tracking
+- **Link preview favicons**: Chat message links now display inline favicons next to URLs for better visual context
+
+</Update>
+
+<Update label="Nov 15, 2025">
+
+# [v0.8.1](https://github.com/theexperiencecompany/gaia/releases/tag/v0.8.1)
+
+## CI/CD Overhaul
+
+- **Reusable workflow architecture**: Refactored GitHub Actions into composable `workflow_call` modules, replacing duplicated build and deploy logic with a single reusable pipeline
+- **Prek migration**: Replaced the previous pre-commit framework with prek for faster, more reliable Git hook execution across the monorepo
+- **Auto-fix commit flow**: CI now automatically commits linting and formatting fixes from prek back to the PR branch, eliminating manual re-push cycles
+- **pnpm caching**: Added dependency caching for pnpm in frontend CI jobs, cutting install times on repeat runs
+- **Concurrency controls**: Added and tuned concurrency groups on build triggers to prevent overlapping branch builds from wasting runner minutes
+- **Action version upgrades**: Pinned and upgraded all GitHub Actions to v3 across the board, including setup-gcloud, docker/login-action, and docker/setup-buildx-action
+
+## Deploy Hardening
+
+- **Safe pull on GCP VMs**: Deploy jobs now discard local changes on the target VM before pulling latest code, preventing merge conflicts during automated deploys
+- **Container lifecycle ordering**: Deploy now stops running containers before pulling new images and removes the `--no-deps` flag, ensuring clean restarts with all dependent services
+
+## Housekeeping
+
+- **Lockfile tracking**: Removed `uv.lock` from gitignore so Python dependency locks are now committed and reproducible across environments
+- **Pre-commit task definitions**: Added dedicated mise tasks for running pre-commit checks locally, matching the CI pipeline behavior
+- **Typing fix**: Corrected a `TypedDict` import to use `typing_extensions` for broader Python version compatibility
+
+</Update>
+
+<Update label="Nov 14, 2025">
+
+# [v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/v0.8.0)
+
+## Features
+
+- **Mise task runner**: Adopted mise as the standard task runner and tool version manager for the entire monorepo, replacing ad-hoc scripts with a unified interface for running dev servers, linting, builds, and dependency installs across all apps
+- **Mprocs multi-process runner**: Integrated mprocs alongside mise so developers can start the full stack [frontend, backend, workers] in a single terminal window with multiplexed output
+- **Integration connect UI**: Added an in-chat interface that prompts users to connect required integrations before harijiPA attempts to use them, guiding setup inline rather than failing silently
+
+## Bug Fixes
+
+- **Google Docs token handling**: Fixed a token refresh issue in the Google Docs tool that caused authentication failures when reading or editing documents
+
+## Content
+
+- **Tool calling blog posts**: Published two new blog posts covering tool calling patterns and best practices for AI agents
+
+</Update>
+
+<Update label="Nov 12, 2025">
+
+# [v0.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/v0.7.0)
+
+## Features
+- **PostHog analytics**: Full product analytics integration with PostHog, enabling event tracking, feature flag support, and usage insights across the application
+- **Integrations page**: New dedicated page where users can browse, connect, and manage all available third-party integrations from a single place
+- **Expanded Composio integrations**: Added support for GitHub, Linear, Slack, and other services through Composio, giving the agent a broader set of actions across your tools
+
+## Improvements
+- **Batch sync for Dexie caching**: Rewrote the Dexie.js data fetching layer to use batch synchronization, reducing the number of individual requests and improving perceived load times
+- **Sidebar state management**: Sidebar now correctly reflects real-time conversation and navigation state after data syncs, eliminating stale entries and ordering issues
+- **Component quality fixes**: Resolved schema mismatches, corrected TypeScript types, cleaned up duplicate variables, and fixed incorrect prop forwarding across multiple components
+
+</Update>
+
+<Update label="Nov 7, 2025">
+
+# [v0.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/v0.6.0)
+
+## Features
+- **Tavily web search**: Replaced the deprecated Bing Search API with Tavily, delivering faster, more relevant search results with built-in content extraction
+- **Firecrawl page fetching**: Swapped manual Playwright-based scraping for Firecrawl, providing cleaner and more reliable webpage content for the agent to work with
+- **Calendar page**: Brand-new calendar interface with day, week, and month views, plus updated agent tools for creating, editing, and querying calendar events through natural language
+- **Sub-graph system**: Introduced composable sub-graphs within the LangGraph agent, allowing complex tasks to be broken into modular, reusable execution paths
+- **Public workflows page**: Separate browsable page for community workflows with programmatic SEO, making each workflow individually discoverable by search engines
+- **Dexie.js caching**: Added an IndexedDB caching layer using Dexie.js for conversations, calendar events, and sidebar data, significantly reducing redundant API calls and improving load times
+- **Global command menu**: Rebuilt the keyboard command palette with fuzzy search, categorized actions, and quick access to conversations, workflows, and settings
+- **Natural language todo input**: The todo creation modal now accepts natural language descriptions and parses them into structured tasks with due dates, priorities, and labels
+
+## Improvements
+- **Background follow-up streaming**: Follow-up actions now stream in the background instead of blocking the UI, making conversations feel faster and more responsive
+- **Type-safe caching decorators**: Backend caching utilities now support generic Pydantic model types, improving correctness and reducing boilerplate when caching structured data
+- **Backend restructure**: Reorganized the backend directory layout with clearer separation between services, configuration, and core logic, plus optimized application startup via parallelized initialization
+- **Tool registry lazy loading**: Agent tools now initialize on demand rather than at startup, reducing cold start time and memory footprint
+- **Local OAuth icons**: OAuth provider icons and model configuration images are now served from local assets instead of external URLs, improving reliability and page load speed
+- **Markdown-based blog system**: Migrated the blog from a CMS-driven approach to file-based Markdown, simplifying content authoring and removing external dependencies
+- **Onboarding and memory refinements**: Streamlined the onboarding flow and improved how the agent stores and recalls user preferences
+- **Landing page and SEO improvements**: Updated landing page layout, added a contact page, and applied SEO optimizations across public-facing routes
+
+## Bug Fixes
+- Fixed calendar events and emails not loading on the chat page after initial navigation
+- Fixed Windows compatibility issue where uvloop was incorrectly required on non-Unix platforms
+- Fixed a metadata key typo that caused silent execution mode to be ignored during graph streaming
+
+</Update>
+
+<Update label="Sep 25, 2025">
+
+# [v0.5.1](https://github.com/theexperiencecompany/gaia/releases/tag/v0.5.1)
+
+A focused follow-up to v0.5.0-beta, hardening the backend with production-grade observability and developer experience improvements.
+
+## Observability and Logging
+
+- **Loguru-Based Logging System**: Replaced the default logging setup with a structured Loguru integration, including contextual loggers that carry request metadata through the entire call chain.
+- **PyInstrument Profiling Middleware**: Added opt-in profiling middleware powered by PyInstrument, enabling detailed per-request flame graphs for performance analysis in staging and development.
+- **Stackprinter for Exception Traces**: Integrated stackprinter for richer, more readable exception output, making production debugging significantly faster.
+
+## Developer Experience
+
+- **Beartype Runtime Type Checking**: Added beartype as a dependency for optional runtime type validation, catching type mismatches early during development.
+- **Logging Decorators Overhaul**: Rebuilt the logging and profiling decorators with cleaner interfaces, removing the legacy session logger utilities and profiler utils in favor of a unified approach.
+- **Health Check Enhancements**: Expanded the health endpoint to surface project metadata and version information, simplifying deployment verification.
+
+## Agent and UI Polish
+
+- **Refined Agent Prompts**: Updated the core agent system prompt to better define harijiPA's identity, mission, coaching style, and follow-up action suggestions.
+- **Workflow Card Refactor**: Extracted a reusable BaseWorkflowCard component, consolidating duplicated card layouts across the workflows feature.
+- **Composer Keyboard Navigation**: Added arrow key navigation to the slash command dropdown for faster command selection.
+- **Scroll Behavior Improvements**: Reworked the chat scroll-to-bottom logic with a dedicated button component, replacing the previous multi-button scroll approach.
+
+</Update>
+
+<Update label="Sep 24, 2025">
+
+# [v0.5.0-beta](https://github.com/theexperiencecompany/gaia/releases/tag/v0.5.0-beta)
+
+The largest architecture release since launch. harijiPA moves from a single-agent model to a sub-agent system, gains workflow automation triggers, notification tools, token usage tracking, and a fully redesigned landing page.
+
+## Sub-Agent Architecture
+
+- **Delegated Agent System**: harijiPA's core agent can now spawn specialized sub-agents for distinct task domains. Each sub-agent operates with its own tool set and prompt context, reducing hallucination and improving accuracy on domain-specific requests.
+- **Streamlined Tool Routing**: The orchestrator determines which sub-agent handles a request based on intent classification, keeping the main agent lightweight while specialists handle deep tasks.
+
+## Multi-Tool Execution
+
+- **Parallel Tool Calls**: The agent can now invoke multiple tools in a single turn, dramatically reducing round-trips for complex requests like "check my calendar and draft an email about the meeting."
+- **Unified Tool Output Schema**: Restructured how tool call results are stored in the database, supporting arrays of tool outputs per message instead of a single result. This unblocks richer UI rendering of multi-step agent actions.
+
+## Workflow Triggers
+
+- **Event-Driven Workflows**: Workflows can now be triggered automatically by external events, not just manual execution. Supported trigger types include scheduled times, incoming messages, and integration webhooks.
+- **Discord Workflow Integration**: Fixed critical issues preventing Discord from sending messages within automated workflows, enabling cross-platform notification chains.
+
+## Notification Tools
+
+- **Agent-Initiated Notifications**: harijiPA can now proactively send notifications to users through configured channels. The notification tool supports structured payloads with titles, bodies, and action links.
+- **Notification Data in Chat**: Tool messages in the chat schema now carry notification metadata, allowing the frontend to render notification cards inline with the conversation.
+
+## Token Usage and Credits
+
+- **Token Tracking System**: Every LLM call now records prompt and completion token counts, attributed to the user and conversation. This data feeds into a credit-based usage system.
+- **Credit Accounting**: Introduced a credit ledger that maps token consumption to a user's balance, laying the groundwork for usage-based billing and fair-use limits.
+
+## Personalization
+
+- **User Preference Storage**: Added a first pass at personalization, storing user preferences and behavioral signals that the agent uses to tailor tone, verbosity, and proactive suggestions.
+
+## Frontend
+
+- **Redesigned Landing Page**: Shipped a completely new landing page with a tools showcase section, refreshed hero, and improved responsive layout. Integrated HeroUI components into the Tailwind setup.
+- **Contextual Loading Messages**: Chat loading indicators now display context-aware messages relevant to the task being performed, replacing generic spinners.
+- **Conversation History with IndexedDB**: Chat history is now persisted client-side using IndexedDB, enabling offline access to recent conversations and faster initial loads.
+- **Accessibility Improvements**: Added aria-labels to interactive elements and iframes across the landing page and mail composer.
+
+## Infrastructure
+
+- **CI/CD Pipeline**: Introduced automated build and deploy workflows with Docker image publishing, GCP deployment scripts, Discord status notifications, and health check verification.
+- **Cross-Platform Setup Script**: Rewrote the project setup script to work reliably on macOS and Linux, with improved virtual environment creation and validation.
+- **Lazy-Loaded Dependencies**: Converted all heavy Python imports to lazy loading, reducing cold start time and improving the self-hosting experience.
+
+</Update>
+
+<Update label="Sep 4, 2025">
+
+# [v0.4.0-beta](https://github.com/theexperiencecompany/gaia/releases/tag/v0.4.0-beta)
+
+## Workflows
+- **Workflow engine** launched with a full UI for creating, managing, and executing multi-step automations, including trigger and integration selection
+- **Workflow error boundary** added to gracefully catch and surface runtime failures in the workflow interface
+- **Workflow worker optimizations** with dedicated update functions for steps and metrics, reducing unnecessary database writes
+- **Database cleanup script** introduced to purge stale and invalid workflow steps automatically
+
+## Integrations
+- **Composio tool platform** integrated, giving harijiPA access to hundreds of third-party actions and triggers out of the box
+- **Dodo Payments** fully wired up with webhook handling, signature verification via Standard Webhooks, subscription management, and a post-checkout success modal with auto-redirect
+- **Google OAuth overhaul** with unified integration handling, improved scope management, and server-side caching for integration configuration
+
+## Observability
+- **Sentry** added across both frontend and backend for error tracking, performance monitoring, and a global error boundary
+- **PostHog** configured for product analytics on the frontend
+
+## Performance
+- **Application startup optimized** across three successive passes: secrets extraction, parallelized MongoDB initialization, and streamlined lifespan management, cutting cold-start time significantly
+- **ARQ queue for email processing** implemented so inbound mail webhooks are handled asynchronously instead of blocking the request cycle
+- **Cloudinary uploads parallelized** alongside summary generation for faster file-attach flows
+
+## Chat and UX
+- **Cerebras AI model** added as a selectable LLM provider with dedicated configuration
+- **Chat stream reliability** improved with abort controller management, save-on-interrupt for incomplete conversations, and a fix for the infinite "error in chat stream" loop
+- **ScrollToBottomButton and card stack UI** introduced for smoother navigation in long conversations and a new dashboard grid with upcoming events and unread emails
+
+## Other
+- **Resend audience sync** so new signups are automatically added to the email marketing list
+- **Databuddy SDK** integrated into the app layout for in-app analytics and feedback
+
+</Update>
+
+<Update label="Aug 21, 2025">
+
+# [v0.3.0-beta](https://github.com/theexperiencecompany/gaia/releases/tag/gaia-v0.3.0-beta)
+
+## Features
+- **Calendar Integration**: Full calendar support with event fetching, creation, deletion, and a dedicated Calendar page with loading states and empty state handling
+- **Recurring Events**: Create repeating calendar events with recurrence rules directly from the event creation dialog
+- **Email Composition**: Compose, send, and reply to emails from within harijiPA, with a dedicated mail layout and improved email body rendering
+- **Email Threads**: View and navigate full email threads with expandable thread cards and click-to-search for deeper thread fetching
+- **Unified Todos API**: Consolidated todos endpoint with optimized counts, inline editing across all pages, completion filtering, and date-grouped sorting
+- **Workflow Generation**: Attach AI-generated step-by-step workflows to any todo, with real-time status updates and timeout handling
+- **Follow-Up Actions**: harijiPA now suggests contextual follow-up actions after completing tasks or conversations, with dedicated UI components
+- **WorkOS Authentication**: Migrated login and signup to WorkOS with OAuth redirection, token repository for Google auth tokens, and a polished redirect loader
+- **Integration Connection Handling**: Declarative integration decorators with scope validation, connection-status indicators, and guided prompts when a tool requires an unconnected service
+- **Notifications System**: Unread notification count badges in the sidebar, bulk mark-as-read, and an enhanced notifications page
+- **Composer Context**: Shared Composer context lets any component append text to the chat input, enabling seamless cross-feature interaction
+- **Public Beta Landing Page**: Redesigned landing page with updated navbar, pricing section, blog post modal, and YouTube integration
+
+## Improvements
+- **Chat Streaming**: First message now renders immediately during streaming instead of waiting for the full response
+- **Todo Caching**: Smarter cache-first fetching reduces redundant API calls and eliminates edit lag on todo checkboxes
+- **Goal Management**: Improved goal caching logic, updated goal data types, and better roadmap task filtering
+- **Sidebar Overhaul**: Refreshed sidebar styling with accordion-based chat list, system-purpose chat icons, and cleaner navigation
+- **Base Message Types**: Introduced shared base message types to eliminate redundant type management across chat and user bubbles
+- **Google Docs Markdown**: Google Doc creation now accepts Markdown input for richer document formatting
+
+## Bug Fixes
+- **Reminder Timezones**: Fixed timezone handling so reminders fire at the correct local time
+- **Toast Deduplication**: Eliminated duplicate toast notifications triggered by rapid actions
+- **WebSocket Error Handling**: Improved resilience for WebSocket disconnections and calendar event deletion race conditions
+- **URL Validation**: Tightened URL validation logic in the metadata preview hook to prevent false positives
+- **Slash Command Dropdown**: Corrected z-index and positioning so the dropdown renders above all overlays
+
+## Infrastructure
+- **100% Mypy Compliance**: Achieved full type safety across all 232 Python source files
+- **Infisical Secrets Management**: Integrated Infisical for centralized secret injection across environments
+- **Docker Compose Profiles**: Added service profiles and corrected backend port mapping for streamlined local development
+- **Google Analytics**: Integrated GA tracking across the web application
+- **React Strict Mode**: Enabled strict mode to surface lifecycle and side-effect issues during development
+- **CI Quality Checks**: Added conditional frontend checks and ESLint autofix to the CI pipeline
+- **License**: harijiPA is licensed under the MIT License.
+
+</Update>
+
+<Update label="Aug 21, 2025">
+
+# [v0.2.1-beta](https://github.com/theexperiencecompany/gaia/releases/tag/v0.2.1-beta)
+
+## Documentation
+- **Code of Conduct**: Added community Code of Conduct for open-source contributors
+- **Branch naming**: Corrected documentation references from `main` to `master`
+
+</Update>
+
+<Update label="Aug 21, 2025">
+
+# [v0.2.0-beta](https://github.com/theexperiencecompany/gaia/releases/tag/v0.2.0-beta)
+
+## Infrastructure
+- **Release automation**: Configured Release Please for automated versioning, changelog generation, and GitHub releases from the master branch
+- **Manual release dispatch**: Added support for maintainers to trigger releases on demand
+- **Environment example file**: Added `.env.example` to help new contributors set up their local environment quickly
+- **Docker image pinning**: Updated backend container to pull the latest image from GitHub Container Registry
+
+## Improvements
+- **Calendar component**: Rebuilt with proper event handling, loading states, and a cleaner layout
+- **Email composition data model**: Restructured for clarity, making the mail tool easier to extend
+
+## Documentation
+- **Contributing guide and security policy**: Published for open-source readiness
+
+</Update>
+
+<Update label="Aug 2, 2025">
+
+# [v0.1.0-beta](https://github.com/theexperiencecompany/gaia/releases/tag/v0.1.0-beta)
+
+## Features
+- **Todo Management**: Full task management system with create, edit, delete, and list operations directly from chat, organized by projects and labels with semantic search
+- **Goal and Roadmap Generation**: Set high-level goals and let the AI generate detailed roadmaps with actionable steps and progress tracking
+- **Persistent Conversation Memory**: Mem0-powered memory system that retains user preferences, past conversations, and key details across sessions, with a dedicated settings panel
+- **Document and File Handling**: Upload PDFs and documents for summarization, analysis, and question answering using retrieval-augmented generation
+- **Secure Code Execution**: E2B sandbox integration enabling the assistant to execute code, analyze data, and generate dynamic charts and visualizations
+- **Email Thread View**: View full email threads, compose new emails with AI assistance, and manage recipients directly in the chat interface
+- **Calendar Management**: Full create, read, update, and delete support for Google Calendar events, including recurring events and timezone handling
+- **Google Docs Integration**: Create and query Google Docs, Sheets, and Slides directly within the chat
+- **Subscriptions and Payments**: Pro subscription plans with tiered features, powered by Razorpay for secure payment and subscription management
+- **Guided Onboarding**: Personalized onboarding experience that tailors the assistant to your needs and communication style from signup
+
+## Improvements
+- **Redesigned Interface**: Complete UI overhaul of the chat interface, landing page, settings pages, and sidebars for a modern, intuitive experience
+- **Smarter Agent Responses**: Improved context understanding, tool usage accuracy, and follow-up action suggestions after each tool interaction
+- **Notification System**: Proactive notifications for events, reminders, and user engagement with bulk mark-as-read support
+- **WorkOS Authentication**: Migrated to WorkOS for robust and secure OAuth 2.0 authentication flows
+- **Streamlined Settings**: Reorganized settings section for managing profile, connected integrations, memory, and subscription in one place
+
+## Infrastructure
+- **Monorepo Architecture**: Full project restructure into an Nx monorepo separating frontend and backend for scalable development and deployment
+- **Docker Optimization**: Multi-stage Docker builds with dependency caching for smaller images and faster build times
+- **CI/CD Automation**: GitHub Actions workflows for automated linting, quality checks, builds, and dependency management
+- **Database Stack**: PostgreSQL, MongoDB, Redis, and ChromaDB integrated to handle relational data, documents, caching, and vector search respectively
+- **API Rate Limiting**: Tiered rate limiting by subscription plan with enhanced secret management via Infisical
+
+</Update>

@@ -1,0 +1,69 @@
+{
+  "slug": "google-calendar-linear",
+  "toolA": "Google Calendar",
+  "toolASlug": "google-calendar",
+  "toolB": "Linear",
+  "toolBSlug": "linear",
+  "tagline": "Connect your engineering sprint schedule with Google Calendar automatically",
+  "metaTitle": "Google Calendar + Linear Integration: Cycle Dates as Events",
+  "metaDescription": "Sync Linear cycle dates to Google Calendar and add issue due dates as reminders. harijiPA preps sprint planning from Linear. See the setup steps.",
+  "keywords": [
+    "Google Calendar Linear integration",
+    "Linear sprint calendar sync",
+    "calendar Linear automation",
+    "engineering schedule Linear",
+    "Linear deadline Google Calendar",
+    "sprint planning calendar"
+  ],
+  "intro": "Engineering teams plan in Linear but schedule in Google Calendar. Sprint start and end dates live in Linear but don't appear on the calendar. Important deadlines and cycle reviews don't show up where engineers check their daily schedule. harijiPA connects the two so your engineering timeline is visible wherever you look.\n\nCycle dates appear on the calendar. Calendar events for sprint planning and retrospectives generate cycle items. The engineering schedule and the project board tell the same story without manual synchronization between them.",
+  "useCases": [
+    {
+      "title": "Linear cycle dates synced to Google Calendar",
+      "description": "Sprint cycles appear as calendar events with start and end dates, giving engineers and engineering managers visibility into the sprint timeline alongside their other commitments."
+    },
+    {
+      "title": "Issue due dates as calendar reminders",
+      "description": "High-priority issues with due dates create calendar reminders so engineers see approaching deadlines in their calendar rather than only in Linear."
+    },
+    {
+      "title": "Sprint planning meeting prep from Linear",
+      "description": "Before sprint planning events, harijiPA compiles the backlog items proposed for the sprint and sends a prep summary so the team arrives with full context."
+    },
+    {
+      "title": "Retrospective data before review meetings",
+      "description": "Before retrospective events, harijiPA pulls cycle metrics (completed issues, velocity, cycle time) and creates a meeting prep document so retrospectives are data-informed."
+    },
+    {
+      "title": "Engineering milestone calendar events",
+      "description": "Project milestones generate Google Calendar events so product launches, feature freezes, and major deliverables are visible on the shared team calendar."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Google Calendar and Linear to harijiPA",
+      "description": "Authorize harijiPA with your calendar and your Linear workspace. Specify which teams and cycles should sync to which calendars."
+    },
+    {
+      "step": "Configure sync and notification rules",
+      "description": "Choose which cycle events create calendar events, which issue due dates generate reminders, and which calendar events should pull issue context for prep summaries."
+    },
+    {
+      "step": "Engineering schedule and board stay aligned",
+      "description": "Cycle timelines appear on the calendar automatically. Calendar events have issue context attached. Both tools reflect the same engineering schedule."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA create Linear cycles from calendar date ranges I define?",
+      "answer": "Yes. You can ask harijiPA to create a new cycle based on dates you've set in the calendar for a sprint, and it will configure the cycle with the correct start and end dates."
+    },
+    {
+      "question": "Does harijiPA sync cycles for all teams or specific ones?",
+      "answer": "You configure which teams sync to which calendars. This is useful for separating engineering team calendars from product or design team cycles."
+    },
+    {
+      "question": "Can harijiPA send calendar invites to the team for sprint events?",
+      "answer": "Yes. When harijiPA creates calendar events from cycles, you can configure it to add your team members as guests so the sprint events appear on everyone's calendar."
+    }
+  ]
+}

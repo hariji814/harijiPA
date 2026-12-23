@@ -1,0 +1,69 @@
+{
+  "slug": "slack-trello",
+  "toolA": "Slack",
+  "toolASlug": "slack",
+  "toolB": "Trello",
+  "toolBSlug": "trello",
+  "tagline": "Create Trello cards from Slack messages and get board updates in chat",
+  "metaTitle": "Slack + Trello Integration: Trello Cards from Slack Messages",
+  "metaDescription": "Capture work where the conversation happens. harijiPA creates a Trello card from a Slack emoji reaction and posts card updates back. See the setup steps.",
+  "keywords": [
+    "Slack Trello integration",
+    "create Trello card from Slack",
+    "Slack Trello automation",
+    "Trello updates in Slack",
+    "connect Slack and Trello",
+    "Slack Trello workflow"
+  ],
+  "intro": "The best ideas and most urgent action items in a team often emerge in Slack conversations, but those insights evaporate if they're not captured in Trello where work actually gets tracked. Teams develop workarounds — screenshotting messages, copying them into cards manually — but these habits are inconsistent and create a disconnect between where discussions happen and where work gets done.\n\nharijiPA bridges Slack and Trello so that capturing work from conversation takes one step. A single emoji reaction or a quick command can turn a message into a properly structured card on the right board. When cards are updated — moved to a new list, given a due date, or marked complete — the appropriate channel receives a notification so the team stays informed without checking the board manually.\n\nThis integration is ideal for product teams who ideate in chat and execute on boards, marketing teams managing campaign tasks, and any team that needs their task board to reflect work captured in real-time conversations.",
+  "useCases": [
+    {
+      "title": "Create Trello cards with emoji reactions",
+      "description": "React to any message with a designated emoji, like a clipboard or checkmark, and harijiPA automatically creates a card in the configured board and list with the message content as the card description, tagged with the channel and author so context is preserved."
+    },
+    {
+      "title": "Slash command card creation with details",
+      "description": "Use a slash command like '/gaia add to trello [board] [list]' to create a detailed card from a message, complete with due date, assignee, and labels specified inline, without leaving Slack."
+    },
+    {
+      "title": "Card status updates in Slack",
+      "description": "When a card is moved to a new list, such as 'In Review' or 'Done', harijiPA posts a brief update to the relevant channel so the team knows work has progressed without anyone having to check the board or send a manual update."
+    },
+    {
+      "title": "Daily board summary in Slack",
+      "description": "harijiPA posts a morning digest to a designated channel summarizing the state of your boards: cards due today, overdue items, and what was completed yesterday, giving the team a shared overview to start each day."
+    },
+    {
+      "title": "Overdue card alerts to DMs",
+      "description": "When a card's due date passes without it being moved to 'Done', harijiPA sends an alert to the assigned team member's DM and optionally to the team channel so overdue tasks are never silently missed."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Slack and Trello to harijiPA",
+      "description": "Authorize harijiPA in your workspace and authenticate your Trello account. harijiPA will ask which boards it should have access to and which channels should receive notifications."
+    },
+    {
+      "step": "Configure card creation triggers and notification rules",
+      "description": "Define which emoji reactions or slash commands should create cards, which channels map to which boards and lists, and which board events should trigger notifications. You can set up different rules for different channels and boards."
+    },
+    {
+      "step": "harijiPA keeps chat and boards synchronized automatically",
+      "description": "harijiPA monitors for triggers and board events, creating cards and posting notifications as defined. Your team captures work from conversation without extra steps and always knows the state of the board from chat."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can multiple team members create Trello cards from Slack, or only admins?",
+      "answer": "Any team member in the configured workspace can create cards using the defined triggers. harijiPA respects board permissions, so cards will only be created on boards the triggering user has access to."
+    },
+    {
+      "question": "Can I choose which channel gets notified for specific boards?",
+      "answer": "Yes. You can map each board to a specific channel for notifications. For example, your Marketing board updates can go to #marketing while your Engineering board goes to #engineering."
+    },
+    {
+      "question": "Does harijiPA attach the message link to the card?",
+      "answer": "Yes. harijiPA embeds a link back to the original message in the card description so anyone reading the card can navigate directly to the conversation where the task originated for full context."
+    }
+  ]
+}

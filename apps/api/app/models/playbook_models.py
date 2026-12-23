@@ -1,0 +1,635 @@
+"""Playbook models — a workflow's settled tool-call sequence, written down.
+
+A playbook is authored by the agent at the end of a run it judges repeatable,
+and replayed by a script-driven subagent instead of being re-reasoned from
+scratch. The document is YAML the agent reads and edits; these models are the
+parsed form the runner executes.
+
+The grammar is deliberately three keys — ``description``, ``steps`` and
+``result_brief``. It carries no BRANCHING: a run whose order depends on what it
+finds is not compilable and stays on the agent path, which is the correct
+outcome rather than a gap to fill with conditionals.
+
+Bounded repetition is not branching, and ``for_each`` is where that line is
+drawn. A step may repeat over a list, capped by ``max_items``, with ``$item``
+addressing the element. The order of steps is still fixed and known before the
+run; only how many times one of them repeats varies. Without it the commonest
+workflow shape harijiPA has — fetch the mail, then act on the ones that need it —
+was unfreezable, and declined as "the call order depends on what the fetch
+finds" when the order never changed at all.
+
+Text a model has to write at replay has no section of its own: it lives inline,
+as ``{"$ask": "what to write"}`` standing where the argument's value goes. That
+is not cosmetic. A slot declared in its own table can be declared and then
+referenced by nothing — five of the eight asks ever written in production were
+dead that way, filled by a model call and thrown away — and an inline slot is
+read by exactly the step it sits in, so a dead one cannot be written.
+"""
+
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum
+from typing import Annotated, Any, Self, TypeGuard
+import uuid
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    Tag,
+    field_validator,
+    model_validator,
+)
+
+from app.models.document_models import MongoDocument
+from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
+
+#: The key marking an argument value as a replay-time slot, not data. A `$`
+#: prefix because no tool/JSON field is named that, so it can't collide.
+#: AskSlot below repeats the literal because a pydantic alias has to be one.
+ASK_KEY = "$ask"
+
+#: Cap on a single ``$ask`` slot's output. Generous enough for a briefing body,
+#: small enough that a runaway prompt cannot turn one replay into a long
+#: generation — the whole point of a playbook is a bounded token cost.
+DEFAULT_ASK_MAX_TOKENS = 1024
+
+#: Ceiling on how many times one for_each step may repeat: a replay's cost must
+#: be knowable before it runs, and fan-out is the one thing whose size the
+#: author cannot see up front (today's inbox: 3 mails; tomorrow's: 40).
+MAX_FOR_EACH_ITEMS = 25
+
+#: The key a ``for_each`` ask slot answers to, appended to the step's prefix.
+#: Distinct from every argument path because no argument is named this.
+FOR_EACH_ASK_PATH = "$for_each"
+
+
+#: The one description every step id carries, wherever a step is spelled out.
+_STEP_ID_DESCRIPTION = "Referencable name, e.g. $steps.<id>.field"
+
+
+class DeclineKind(str, Enum):
+    """Why a run refused to freeze its sequence, as a value rather than prose.
+
+    The set is deliberately narrow. A free-text reason let a run decline because
+    the *arguments* differed between runs — the attendees of today's meeting, the
+    subject of today's mail — which the placeholder vocabulary already handles
+    and which the check brief already says is not a reason. Prose could spell
+    that; an enum cannot, because no member means it. The same goes for a run
+    whose only variation was how MANY times one call repeated: that is what a
+    ``for_each`` step is for, so it has no member either and the tool redirects.
+
+    The ``BLOCKED_*`` members are not really declines at all. They say the run
+    never got to do the work, so there was no sequence to judge — see
+    :data:`BLOCKED_DECLINE_KINDS`.
+    """
+
+    #: The workflow needs an integration the user has never connected. The run
+    #: could only check integration status and report the gap.
+    BLOCKED_MISSING_INTEGRATION = "blocked_missing_integration"
+    #: The integration is connected but its authorisation is dead (expired
+    #: token, revoked grant, persistent 403).
+    BLOCKED_AUTH_EXPIRED = "blocked_auth_expired"
+    #: The user's daily allowance was already spent, so no call ran.
+    BLOCKED_NO_BUDGET = "blocked_no_budget"
+    #: The genuine article: some call happens on one run and not on another, so
+    #: the ORDER itself differs. Requires naming that call.
+    ORDER_BRANCHES = "order_branches"
+    #: The run had to discover something mid-flight that a later run would have
+    #: to discover differently — an inferred set, a schema probe, a recovery.
+    UNSTABLE_DISCOVERY = "unstable_discovery"
+    #: The run found nothing to act on, so the calls that do the work never
+    #: happened and there is nothing to freeze yet. Not a verdict on the
+    #: sequence: the check is asked again on a day the work happens.
+    NO_WORK_TODAY = "no_work_today"
+
+
+class PlaybookRefusal(str, Enum):
+    """Why a write_playbook call was refused: the closed set its refusals are counted by."""
+
+    #: The arguments missed the tool's own schema before any pick was read.
+    MALFORMED = "malformed"
+    NOT_IN_RECORD = "not_in_record"
+    PICKED_TWICE = "picked_twice"
+    DUPLICATE_ID = "duplicate_id"
+    NO_STEPS = "no_steps"
+    #: A rewrite leaves out an action the stored playbook takes for the user.
+    DROPS_ACTION = "drops_action"
+    FAILED_CALL = "failed_call"
+    #: The picked call returned nothing: a quiet day, which declines no_work_today.
+    EMPTY_RESULT = "empty_result"
+    NO_SUCH_ARG = "no_such_arg"
+    NO_PLACEHOLDER = "no_placeholder"
+    #: A time the placeholder vocabulary cannot say ($trigger.start + 1d).
+    TIME_EXPRESSION = "time_expression"
+    TIME_LAYOUT = "time_layout"
+    FOR_EACH_UNMARKED = "for_each_unmarked"
+    FOR_EACH_SOURCE = "for_each_source"
+    #: A $steps or $item reference to a step or field that does not exist.
+    STEP_REFERENCE = "step_reference"
+    ASK_SLOT = "ask_slot"
+    TOOL_SPACE = "tool_space"
+    ARG_SCHEMA = "arg_schema"
+
+
+#: Kinds saying the run never reached the work, so there was no sequence to judge.
+BLOCKED_DECLINE_KINDS = frozenset(
+    {
+        DeclineKind.BLOCKED_MISSING_INTEGRATION,
+        DeclineKind.BLOCKED_AUTH_EXPIRED,
+        DeclineKind.BLOCKED_NO_BUDGET,
+    }
+)
+
+#: A call that changes something, by its name: tools and Composio actions spell
+#: their verb first (create_todo, GMAIL_SEND_EMAIL). A heuristic, not a
+#: catalogue — a novel-verb doing-tool slips through; list_/get_/fetch_/search_ never do.
+WORK_CALL_VERBS = frozenset(
+    {
+        "create",
+        "add",
+        "send",
+        "update",
+        "delete",
+        "remove",
+        "complete",
+        "mark",
+        "schedule",
+        "reply",
+        "post",
+        "move",
+        "archive",
+        "set",
+        "write",
+        "upload",
+        "insert",
+        "cancel",
+    }
+)
+
+
+def is_work_call(tool_name: str) -> bool:
+    """Whether a tool call, by its name, changed something."""
+    parts = tool_name.lower().replace("-", "_").split("_")
+    return any(part in WORK_CALL_VERBS for part in parts)
+
+
+#: Blocked kinds that name integrations and can therefore pause the workflow.
+INTEGRATION_DECLINE_KINDS = frozenset(
+    {
+        DeclineKind.BLOCKED_MISSING_INTEGRATION,
+        DeclineKind.BLOCKED_AUTH_EXPIRED,
+    }
+)
+
+
+class PlaybookRunStatus(str, Enum):
+    """How the workflow's most recent run went for this playbook.
+
+    Kept on the playbook rather than the execution record because it answers a
+    question about the playbook: is the frozen sequence still carrying the
+    workflow, or did it break and need re-authoring? ``NOT_RUN`` is a playbook
+    written but not yet replayed. ``SUSPECT`` is a replay that completed but
+    whose results the runner did not trust.
+    """
+
+    NOT_RUN = "not_run"
+    SUCCESS = "success"
+    FAILED = "failed"
+    SUSPECT = "suspect"
+
+
+@dataclass(frozen=True)
+class PlaybookRunOutcome:
+    """How a replay went, as the worker records it: the status, why (for a
+    failed or suspect run) and whether a suspect counts toward deletion. The
+    narration's verdict is the model's opinion and does not count; only the
+    deterministic record check does."""
+
+    status: PlaybookRunStatus
+    reason: str | None = None
+    counts_toward_streak: bool = True
+
+
+class AskSlot(BaseModel):
+    """An argument value a model writes at replay, written where it is used.
+
+    ``{"$ask": "<what to write>", "max_tokens": <optional int>}`` stands in the
+    argument's place. It carries no name and no list of steps to read, because
+    it needs neither: its address is its position in the arguments, and the one
+    model call that fills it sees every step that ran before its own step.
+    """
+
+    # Serialised by alias always: the stored form is the read form. Seen live:
+    # a body dumped by field name wrote ``prompt`` where the read wanted
+    # ``$ask``, and the playbook could never be read back.
+    model_config = ConfigDict(extra="forbid", serialize_by_alias=True)
+
+    prompt: str = Field(alias="$ask", min_length=1, description="What to write for this value")
+    max_tokens: int = Field(default=DEFAULT_ASK_MAX_TOKENS, ge=1, le=8192)
+
+
+TIME_KEY = "$time"
+
+
+class TimeSlot(BaseModel):
+    """A time argument written as a placeholder plus the layout the tool takes.
+
+    ``{"$time": "$today + 1d 09:00", "format": "%Y-%m-%d %H:%M:%S"}`` stands in
+    the argument's place. The placeholder is one of the time roots with its
+    optional offset and clock; ``format`` is the strftime layout the tool
+    accepted in the authoring run, so the replay renders the moment exactly the
+    way the tool has already taken it once.
+    """
+
+    model_config = ConfigDict(extra="forbid", serialize_by_alias=True)
+
+    # A literal alias: the mypy plugin reads it as one, and TIME_KEY is its twin.
+    placeholder: str = Field(alias="$time", min_length=1)
+    format: str = Field(min_length=1, description="strftime layout the tool takes")
+
+    @field_validator("placeholder")
+    @classmethod
+    def _a_whole_time_placeholder(cls, value: str) -> str:
+        match = PLACEHOLDER_TOKEN.fullmatch(value.strip())
+        if match is None or match.group("root") not in ("now", "today") or match.group("path"):
+            raise ValueError(
+                f"{TIME_KEY} takes one time placeholder ($now or $today, with an optional "
+                f"offset and clock such as $today + 1d 09:00), not {value!r}"
+            )
+        return value.strip()
+
+    @field_validator("format")
+    @classmethod
+    def _a_layout_that_renders(cls, value: str) -> str:
+        # strftime renders any text, so the one way a layout can be wrong is
+        # to hold no field at all: a constant renders the same on every fire.
+        if "%" not in value:
+            raise ValueError(f"format {value!r} carries no strftime field")
+        return value
+
+
+def is_time_slot(value: object) -> TypeGuard[Mapping[str, object]]:
+    """Whether a value is a time placeholder with its layout."""
+    return isinstance(value, Mapping) and TIME_KEY in value
+
+
+def is_ask_slot(value: object) -> TypeGuard[Mapping[str, object]]:
+    """Whether a value stands for text a model writes, rather than being data.
+
+    A ``TypeGuard`` rather than a plain ``bool`` so the callers that go on to
+    read the slot's keys — the validator naming what a bad one contains — get
+    the mapping type from the check they already make.
+    """
+    return isinstance(value, Mapping) and ASK_KEY in value
+
+
+def has_ask_slots(value: object) -> bool:
+    """Whether a value holds an ask slot at any depth, itself included."""
+    return any(True for _ in walk_ask_slots(value))
+
+
+def ask_slot_key(prefix: str, path: Sequence[str | int]) -> str:
+    """The key one slot answers to: its step, then its path inside the args.
+
+    Defined once on purpose. The runner lists these keys to the model that
+    fills them and the evaluator looks the written text back up by the same
+    key, so two spellings of the rule would be a slot that is written and then
+    never substituted — a hole reaching a real tool.
+    """
+    return ".".join([prefix, *(str(part) for part in path)])
+
+
+class AskKind(str, Enum):
+    """What a slot is answered with: one value, or the elements a step repeats over."""
+
+    TEXT = "text"
+    ITEMS = "items"
+
+
+@dataclass(frozen=True, slots=True)
+class LocatedAsk:
+    """One ask slot, the key that addresses it, and the kind of answer it takes."""
+
+    key: str
+    slot: AskSlot
+    kind: AskKind
+
+
+class PlaybookAskAnswer(BaseModel):
+    """One ``$ask`` slot, written by an ask call.
+
+    A slot standing in for an argument is answered with ``text``. A slot that is
+    a step's ``for_each`` source is answered with ``items``, because what it
+    stands for is the list the step repeats over rather than one value. An
+    answer carries exactly one of the two: ``text`` is optional only so ``items``
+    can exist, and an answer with neither would land as an empty string in a
+    real tool argument where the missing-slot check could not see it.
+    """
+
+    name: str = Field(description="The slot's key, exactly as listed in <asks>")
+    text: str = Field(default="", description="What to write for that slot")
+    items: list[str] | None = Field(
+        default=None,
+        description=(
+            "For a for_each slot only: the elements the step repeats over. An empty list "
+            "is the answer when nothing qualifies."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _exactly_one_kind(self) -> Self:
+        # `items` is judged by presence, not length — an empty list means "nothing
+        # qualifies today", which a for_each slot must accept. Seen live: a quiet-day
+        # `[]` answer was refused, turning a correct body into a failed replay.
+        has_text, has_items = bool(self.text.strip()), self.items is not None
+        if has_text == has_items:
+            raise ValueError(
+                f"{self.name}: answer with text, or with items for a for_each slot, not both "
+                "and not neither"
+            )
+        return self
+
+    @property
+    def kind(self) -> AskKind:
+        return AskKind.ITEMS if self.items is not None else AskKind.TEXT
+
+
+class PlaybookAskFill(BaseModel):
+    """What one ask call produces: the slots its own step needs, and nothing else."""
+
+    asks: list[PlaybookAskAnswer] = Field(default_factory=list)
+
+
+def _nulls_are_unset(data: object) -> object:
+    """Documents written before the step variants existed carry every field.
+
+    The old single model defaulted ``tool``/``handoff``/``for_each``/``max_items``
+    to ``None`` and ``steps`` to ``[]``, and those defaults are on every stored
+    playbook. Under ``extra="forbid"`` they would refuse the variant they belong
+    to, so a null (or an empty child list) is read as the field being unset,
+    which is exactly what it meant when it was written.
+    """
+    if not isinstance(data, Mapping):
+        return data
+    return {
+        key: value
+        for key, value in data.items()
+        if value is not None and not (key == "steps" and value == [])
+    }
+
+
+class _CallStep(BaseModel):
+    """What a tool call step and a repeating tool call step share."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default="", description=_STEP_ID_DESCRIPTION)
+    tool: str = Field(min_length=1, description="Exact name of the tool this step calls")
+    args: dict[str, Any] = Field(default_factory=dict, description="Args, may hold $placeholders")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_legacy_nulls(cls, data: object) -> object:
+        return _nulls_are_unset(data)
+
+    @property
+    def label(self) -> str:
+        """How the step is named in prompts and records: its id, else its tool."""
+        return self.id or self.tool
+
+    def arg_ask_slots(self, prefix: str) -> list[LocatedAsk]:
+        """The slots inside this step's arguments, keyed under ``prefix``.
+
+        The prefix is a parameter because a repeating step fills its arguments
+        once per element, and two elements' answers must not share a key: the
+        evaluator looks each one back up by exactly this string, so a collision
+        would put the first element's text into the second element's call.
+        """
+        return [
+            LocatedAsk(
+                key=ask_slot_key(prefix, path),
+                slot=AskSlot.model_validate(value),
+                kind=AskKind.TEXT,
+            )
+            for path, value in walk_ask_slots(self.args)
+        ]
+
+    def _document_head(self) -> dict[str, object]:
+        node: dict[str, object] = {}
+        if self.id:
+            node["id"] = self.id
+        node["tool"] = self.tool
+        if self.args:
+            node["args"] = self.args
+        return node
+
+
+class ToolStep(_CallStep):
+    """One tool call, replayed once."""
+
+    def ask_slots(self, prefix: str) -> list[LocatedAsk]:
+        return self.arg_ask_slots(prefix)
+
+    def to_document(self) -> dict[str, object]:
+        """The step as the YAML the agent reads and edits."""
+        return self._document_head()
+
+
+class ForEachStep(_CallStep):
+    """One tool call, replayed once per element of a list, ``$item`` addressing
+    the element.
+
+    Bounded repetition is not branching: the order of steps is still fixed and
+    known before the run, only how many times this one repeats varies. The
+    ceiling is required because a replay's cost has to be knowable before it
+    runs, and the fan-out is the one part of a playbook whose size the author
+    cannot see when they write it.
+    """
+
+    #: Either a placeholder naming a previous step's list, or an ``$ask`` slot
+    #: a model fills with the elements at replay. The whole value, nothing else.
+    for_each: str | AskSlot = Field(description="A list to repeat this step over")
+    max_items: int = Field(ge=1, le=MAX_FOR_EACH_ITEMS, description="Cap on repetitions")
+
+    @field_validator("for_each")
+    @classmethod
+    def _names_a_list(cls, value: str | AskSlot) -> str | AskSlot:
+        """A placeholder woven into prose resolves to a STRING, and a string is
+        not a list. Seen on the first real authoring run:
+        ``for_each: overdue-items-from-$steps.list``. Refused here, at the write,
+        rather than on the replay a whole agentic run later."""
+        if isinstance(value, AskSlot) or PLACEHOLDER_TOKEN.fullmatch(value):
+            return value
+        raise ValueError(
+            "for_each must be the whole value, either one placeholder naming a list "
+            f"($steps.<step_id>.<field>) or an $ask slot, but it is {value!r}; a placeholder "
+            "inside a longer string resolves to text, and text is not a list"
+        )
+
+    @property
+    def source_key(self) -> str:
+        """The key the loop source answers to when it is an ``$ask``."""
+        return ask_slot_key(self.label, (FOR_EACH_ASK_PATH,))
+
+    def ask_slots(self, prefix: str) -> list[LocatedAsk]:
+        """The source slot first, then the arguments: the arguments are written
+        once per element and cannot be addressed until the elements exist."""
+        located: list[LocatedAsk] = []
+        if isinstance(self.for_each, AskSlot):
+            located.append(LocatedAsk(key=self.source_key, slot=self.for_each, kind=AskKind.ITEMS))
+        located.extend(self.arg_ask_slots(prefix))
+        return located
+
+    def to_document(self) -> dict[str, object]:
+        node = self._document_head()
+        node["for_each"] = (
+            self.for_each.model_dump(exclude_defaults=True)
+            if isinstance(self.for_each, AskSlot)
+            else self.for_each
+        )
+        node["max_items"] = self.max_items
+        return node
+
+
+def _step_shape(value: object) -> str:
+    """Which variant a value is, read off its shape: the one that carries ``for_each``.
+
+    No ``kind`` key is stored or rendered: the documents already in Mongo and
+    the YAML the agent reads carry none, and the shape says it anyway.
+    """
+    if isinstance(value, ForEachStep):
+        return "for_each"
+    if isinstance(value, ToolStep):
+        return "tool"
+    if isinstance(value, Mapping) and _ShapeProbe.model_validate(dict(value)).for_each is not None:
+        return "for_each"
+    return "tool"
+
+
+class _ShapeProbe(BaseModel):
+    """The key that tells a step's shape apart before it is parsed: a repeating call."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    for_each: object = None
+
+
+PlaybookStep = Annotated[
+    Annotated[ToolStep, Tag("tool")] | Annotated[ForEachStep, Tag("for_each")],
+    Discriminator(_step_shape),
+]
+
+
+def ask_slots(steps: Sequence[ToolStep | ForEachStep]) -> list[LocatedAsk]:
+    """Every ask slot in a playbook, in execution order.
+
+    Keys are unique: step ids are unique (the validator refuses a repeat) and
+    two slots in one step sit at two different argument paths.
+    """
+    return [slot for step in steps for slot in step.ask_slots(step.label)]
+
+
+def walk_ask_slots(
+    value: object, path: tuple[str | int, ...] = ()
+) -> Iterator[tuple[tuple[str | int, ...], Mapping[str, object]]]:
+    """Every ask slot inside one value, with the argument path that addresses it.
+
+    A slot is a leaf: nothing inside one is walked, so a prompt that happens to
+    read like a nested structure is text rather than more slots.
+    """
+    if is_ask_slot(value):
+        yield path, value
+        return
+    if is_time_slot(value):
+        return
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            yield from walk_ask_slots(item, (*path, str(key)))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from walk_ask_slots(item, (*path, index))
+
+
+def walk_time_slots(
+    value: object, path: tuple[str | int, ...] = ()
+) -> Iterator[tuple[tuple[str | int, ...], Mapping[str, object]]]:
+    """Every time slot inside one value, with the argument path that addresses it."""
+    if is_time_slot(value):
+        yield path, value
+    elif isinstance(value, Mapping) and not is_ask_slot(value):
+        for key, item in value.items():
+            yield from walk_time_slots(item, (*path, str(key)))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from walk_time_slots(item, (*path, index))
+
+
+class PlaybookBody(BaseModel):
+    """The authored part of a playbook — what round-trips through YAML."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = Field(description="What this playbook does, in the agent's own words")
+    steps: list[PlaybookStep] = Field(min_length=1)
+    result_brief: str = Field(
+        description="How to write the run's result for the user, from every step's result."
+    )
+
+
+class PlaybookDocument(PlaybookBody, MongoDocument):
+    """A playbook as stored in Mongo.
+
+    Identity is the business key ``playbook_id``; one active playbook per
+    workflow. The structured body is the only stored form: the YAML the agent
+    reads back is rendered from it on demand, so there is no second copy to
+    drift out of sync with the steps that actually replay.
+    """
+
+    playbook_id: str = Field(default_factory=lambda: f"pb_{uuid.uuid4().hex[:12]}")
+    workflow_id: str
+    user_id: str
+    #: Hash of the workflow's prompt + steps at authoring time. A mismatch means
+    #: the user edited the workflow, so the frozen sequence no longer matches
+    #: what was asked and the playbook is skipped rather than replayed blind.
+    workflow_hash: str
+    #: The run (its stream id) that wrote this body. A run is one decision: a
+    #: decline voiced after the write in the same run is not a second one.
+    authored_run: str | None = None
+    last_run_status: PlaybookRunStatus = PlaybookRunStatus.NOT_RUN
+    #: Why the last run failed or was not trusted; None after a success.
+    last_run_reason: str | None = None
+    #: Consecutive suspect replays; the worker disables the playbook past a limit.
+    suspect_streak: int = 0
+    #: Heal runs spent on the current body. A rewrite resets it; the worker
+    #: deletes the playbook past ``PLAYBOOK_HEAL_ATTEMPT_LIMIT``.
+    heal_attempts: int = 0
+    #: Bumped on every write. ``playbook_id`` survives a rewrite, so this is what
+    #: tells a replay's outcome that the body it ran is the body still stored.
+    revision: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+    @property
+    def log_fields(self) -> dict[str, str]:
+        """What names this playbook on a log line."""
+        return {"playbook_id": self.playbook_id, "workflow_id": self.workflow_id}
+
+
+class PlaybookUpdate(BaseModel):
+    """Partial ``$set`` update for a playbook."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str | None = None
+    steps: list[PlaybookStep] | None = None
+    result_brief: str | None = None
+    workflow_hash: str | None = None
+    authored_run: str | None = None
+    last_run_status: PlaybookRunStatus | None = None
+    last_run_reason: str | None = None
+    suspect_streak: int | None = None
+    heal_attempts: int | None = None
+    updated_at: datetime | None = None

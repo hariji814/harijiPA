@@ -1,0 +1,34 @@
+# Voice Agent mise.toml for harijiPA
+# This file defines tasks for the harijiPA voice agent (Python).
+#
+# Quick Start:
+#   mise dev             # Start voice agent worker
+#   mise sync            # Install dependencies
+#   mise tasks           # List all available commands
+
+[env]
+PROJECT_NAME = "{{ config_root | basename }}"
+
+[tasks.dev]
+description = "Run voice agent worker"
+run = "uv run python -m src start"
+
+[tasks.download-files]
+description = "Download plugin model files (turn detector) into the local cache"
+run = "uv run python -m src download-files"
+
+[tasks.lint]
+description = "Run ruff linter"
+run = "uv run --group dev ruff check src/"
+
+[tasks.format]
+description = "Format code with ruff"
+run = "uv run --group dev ruff format src/"
+
+[tasks.sync]
+description = "Install dependencies"
+run = "uv sync --frozen"
+
+[tasks.deps]
+description = "Install dependencies"
+run = "uv sync"

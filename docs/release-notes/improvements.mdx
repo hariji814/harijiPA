@@ -1,0 +1,88 @@
+---
+title: "Improvements"
+description: "All improvements and enhancements shipped across harijiPA releases."
+icon: "arrow-up-right"
+---
+
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
+- **OpenAI by Default**: Chat and agents run on OpenAI, with OpenRouter as the fallback. Images are generated with gpt-image-2.
+- **Usage Stops at 100%**: When you reach your monthly allowance, harijiPA tells you, with the date it resets, instead of failing in the middle of a task. Bots relay the same message, and attachment limits are shown before you upload.
+- **Memory in Postgres**: Every vector harijiPA searches (memories, tools, todos, files) lives in Postgres. On harijiPA Cloud, memory is embedded with OpenAI. Self-hosted harijiPA keeps its local embedding model.
+- **Safer MCP Sign-ins**: Sign-in tokens are only sent to an MCP server over HTTPS, or plain HTTP on your local network.
+- **Data Retention**: Notifications are removed 90 days after they're created, and the stored outputs on tool cards older than 30 days are cleared.
+
+</Update>
+
+<Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.25.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.25.0)
+- **Approvals on Chat Apps**: On Telegram, WhatsApp, Slack, Discord and iMessage, harijiPA asks you to reply YES or NO instead of pointing at a card that doesn't exist there, and understands your typed reply.
+- **Approval Cards Are the Confirmation**: Approving the card runs the action, so harijiPA no longer asks you to confirm twice. Calendar events are created as soon as you approve.
+- **More Actions Ask First**: Destructive GitHub and Slack operations now go through approval too.
+- **One Limit for Recurring Schedules**: Recurring reminders, workflows and tracked todos can repeat at most once an hour, and every place that takes a schedule says so in plain words. If your subscription lapses they pause instead of hitting the paywall every tick, and resume when you subscribe.
+- **Summaries Keep Your Place**: When a long conversation is compacted, the summary records what was done, with exact ids and links, and the task in progress is kept word for word.
+
+</Update>
+
+<Update label="Aug 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.22.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.22.0)
+- **Model Failover That Holds Context**: Each turn resolves one model lane up front, so a provider failure now falls over cleanly without dropping your queued messages or a pending approval.
+- **Replies That Sound Less Like AI**: harijiPA's writing is scored against a list of AI tells — em dashes, the "it's not X, it's Y" construction — and the prompt no longer models the habits it tells the model to avoid.
+- **Fresher Trigger Catalog**: Every app trigger's schema and slug is back in sync with the live Composio catalog, so event-based workflows fire on the right shape of data, and removing a trigger that's already gone no longer errors.
+- **Dormant Workflows Pause Themselves**: A daily sweep pauses active workflows for accounts that have gone quiet, so nothing keeps firing in the background months after you stopped using it. They resume automatically the next time you log in.
+- **License**: harijiPA is licensed under the MIT License.
+
+</Update>
+
+<Update label="Jun 30, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+## [Web v0.22.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.22.0)
+- **Instant Navigation**: Upgraded to Next.js 16.2.9 with streaming loading states and per-section error boundaries, so pages load and transition faster.
+- **Marketplace Detail Pages**: Integration detail pages now show their curated content, correct tool names, and a cleaner layout.
+- **Smoother Publishing**: The publish dialog now closes immediately and takes you straight to your published integration, and stale connect parameters are cleared.
+
+</Update>
+
+<Update label="Jun 14, 2026" description="API, Web, CLI">
+
+## [CLI v0.4.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.4.0)
+- **Self-Hosted Memory**: Self-hosting now runs the local memory engine out of the box, with no external memory service to configure.
+
+</Update>
+
+<Update label="Apr 5, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.17.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.17.0)
+- **Native Marketplace Integrations**: The [marketplace](/guides/marketplace) now highlights native integrations with dedicated cards, making them easier to discover and connect.
+
+## [Web v0.18.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.18.0)
+- **Pricing Page Redesign**: Updated pricing page with clearer plan comparisons and streamlined checkout.
+- **Integration Sorting**: Integrations are now sorted more intuitively when searching in the marketplace.
+- **UI Animations and Responsiveness**: Smoother transitions and improved layout across screen sizes.
+
+## [CLI v0.3.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.3.0)
+- **Dependency Updates**: Updated internal dependencies for improved stability.
+
+</Update>
+
+<Update label="Feb 27, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [Bots v1.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.2.0)
+- **Docker Image Optimization**: Slimmed down bot container images with pruned dependencies and improved layer caching
+- **Dockerfile Permissions Fix**: Corrected file ownership and permissions for better runtime access
+
+</Update>
+
+<Update label="Dec 21, 2025" description="API, Web, Mobile, Desktop">
+
+## [Web v0.12.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.12.0)
+- **Zustand state management for workflows**: Refactored workflow frontend state from local component state to Zustand stores for consistent, shareable state across views
+
+## [Mobile v0.1.1](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.1.1)
+- **Chat sidebar redesign**: New sidebar header with search and new chat button, updated icon library to Hugeicons and Lucide React Native
+- **Reusable component library**: Introduced a comprehensive set of UI components including RaisedButton, color utilities, and global theme variables
+
+</Update>

@@ -1,0 +1,1231 @@
+"""Loop-guard middleware: failure tallies, escalation thresholds, hard stop.
+
+The guard is the only thing that stops a model burning a run retrying a tool
+that will never succeed. Every threshold here is asserted against the shipped
+constants rather than a literal, so a constant change moves the tests with it
+instead of silently making them lie.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from langchain.agents.middleware.types import ToolCallRequest
+from langchain.tools import ToolRuntime
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.types import Command
+import pytest
+
+from app.agents.core.outcome_review import WorkRecord
+from app.agents.core.run_progress import StallSignal, call_key, stuck_cycle, turn_signature
+from app.agents.middleware.loop_guard import _UNKNOWN_RUN, LoopGuardMiddleware, _RunCounters
+from app.agents.tools.execute.resolver import ResolvedTool
+from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
+from app.constants.llm import (
+    LOOP_GUARD_PROGRESS_KWARG,
+    LOOP_GUARD_REUSED_NOTE,
+    LOOP_GUARD_SAME_RESULT_SIGNAL,
+    LOOP_GUARD_SIGNAL_KWARG,
+    LOOP_GUARD_STOP_IDENTICAL,
+    LOOP_GUARD_STOP_REPEAT,
+    LOOP_GUARD_STOP_SAME_TOOL,
+    LOOP_GUARD_WARN_IDENTICAL,
+    LOOP_GUARD_WARN_REPEAT,
+    LOOP_GUARD_WARN_SAME_TOOL,
+)
+from app.constants.log_tags import LogTag
+from app.models.agent_models import runtime_configurable
+from shared.py.wide_events import log
+
+
+def _warnings(message: str) -> list[dict[str, Any]]:
+    """Return the wide event's warnings whose message is the tagged message."""
+    tagged = f"{LogTag.AGENT} {message}"
+    return [w for w in log.get().get("warnings", []) if w.get("msg") == tagged]
+
+
+def _runtime(config: Any) -> ToolRuntime:
+    return ToolRuntime(
+        state={}, context=None, config=config, stream_writer=None, tool_call_id=None, store=None
+    )
+
+
+def _request(
+    *,
+    name: str = "search",
+    args: dict[str, Any] | None = None,
+    call_id: str = "call-1",
+    thread_id: str | None = "thread-1",
+    root_request_id: str | None = None,
+    execution_mode: str | None = None,
+) -> ToolCallRequest:
+    configurable: dict[str, str] = {}
+    if thread_id is not None:
+        configurable["thread_id"] = thread_id
+    if root_request_id is not None:
+        configurable["root_request_id"] = root_request_id
+    if execution_mode is not None:
+        configurable["execution_mode"] = execution_mode
+    return ToolCallRequest(
+        tool_call={"name": name, "args": args if args is not None else {"q": "x"}, "id": call_id},
+        tool=None,
+        state={},
+        runtime=_runtime({"configurable": configurable}),
+    )
+
+
+def _failing(content: str = "boom", *, name: str = "search", call_id: str = "call-1"):
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        return ToolMessage(content=content, tool_call_id=call_id, name=name, status="error")
+
+    return handler
+
+
+def _succeeding(content: str = "ok", *, name: str = "search", call_id: str = "call-1"):
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        return ToolMessage(content=content, tool_call_id=call_id, name=name)
+
+    return handler
+
+
+async def _wrap(mw: LoopGuardMiddleware, request: ToolCallRequest, handler: Any) -> ToolMessage:
+    """Drive one wrapped call and narrow the union to the ToolMessage branch."""
+    result = await mw.awrap_tool_call(request, handler)
+    assert isinstance(result, ToolMessage)
+    return result
+
+
+async def _run(mw: LoopGuardMiddleware, times: int, **kwargs: Any) -> list[ToolMessage]:
+    """Drive times identical failing calls and return every result."""
+    return [await _wrap(mw, _request(**kwargs), _failing()) for _ in range(times)]
+
+
+@contextmanager
+def _captured_warnings() -> Iterator[list[tuple[str, dict[str, Any]]]]:
+    """Capture the guard's wide-event warnings as (message, kwargs) pairs."""
+    warnings: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(message: str, **kwargs: Any) -> None:
+        warnings.append((message, kwargs))
+
+    with patch.object(log, "warning", _record):
+        yield warnings
+
+
+# --- warn escalation: identical arguments ------------------------------------ #
+
+
+async def test_first_failures_below_warn_threshold_are_left_untouched() -> None:
+    mw = LoopGuardMiddleware()
+    results = await _run(mw, LOOP_GUARD_WARN_IDENTICAL - 1)
+    for result in results:
+        assert result.content == "boom"
+        assert "loop_guard_warned" not in result.additional_kwargs
+
+
+async def test_identical_failure_at_warn_threshold_appends_in_band_note() -> None:
+    mw = LoopGuardMiddleware()
+    result = (await _run(mw, LOOP_GUARD_WARN_IDENTICAL))[-1]
+
+    assert result.additional_kwargs["loop_guard_warned"] is True
+    assert str(result.content).startswith("boom")  # the tool's own error text survives
+    assert f"failed {LOOP_GUARD_WARN_IDENTICAL} times in a row" in result.content
+    assert "`search`" in result.content
+
+
+async def test_identical_note_reports_the_growing_streak_count() -> None:
+    mw = LoopGuardMiddleware()
+    results = await _run(mw, LOOP_GUARD_WARN_IDENTICAL + 2)
+    for offset, result in enumerate(results[LOOP_GUARD_WARN_IDENTICAL - 1 :]):
+        assert f"failed {LOOP_GUARD_WARN_IDENTICAL + offset} times in a row" in result.content
+
+
+# --- warn escalation: same tool, different arguments ------------------------- #
+
+
+async def test_same_tool_warn_fires_only_after_its_own_threshold() -> None:
+    # Distinct args every call, so the identical tally never leaves 1 and only
+    # the weaker same-tool signal can fire.
+    mw = LoopGuardMiddleware()
+    results = [
+        await _wrap(mw, _request(args={"q": str(i)}), _failing())
+        for i in range(LOOP_GUARD_WARN_SAME_TOOL)
+    ]
+
+    for result in results[:-1]:
+        assert "loop_guard_warned" not in result.additional_kwargs
+    assert results[-1].additional_kwargs["loop_guard_warned"] is True
+    assert f"failed {LOOP_GUARD_WARN_SAME_TOOL} times this run" in results[-1].content
+
+
+async def test_identical_note_wins_over_same_tool_note() -> None:
+    mw = LoopGuardMiddleware()
+    result = (await _run(mw, max(LOOP_GUARD_WARN_IDENTICAL, LOOP_GUARD_WARN_SAME_TOOL)))[-1]
+    assert "times in a row" in result.content
+    assert "reconsider your strategy" not in result.content
+
+
+# --- what resets the streak -------------------------------------------------- #
+
+
+async def test_success_breaks_the_consecutive_identical_streak() -> None:
+    mw = LoopGuardMiddleware()
+    await _run(mw, LOOP_GUARD_WARN_IDENTICAL - 1)
+    await _wrap(mw, _request(), _succeeding())
+    result = await _wrap(mw, _request(), _failing())
+
+    # Without the reset this would be the threshold-th consecutive failure.
+    assert "loop_guard_warned" not in result.additional_kwargs
+
+
+async def test_a_different_failing_call_breaks_the_streak() -> None:
+    mw = LoopGuardMiddleware()
+    await _run(mw, LOOP_GUARD_WARN_IDENTICAL - 1)
+    await _wrap(mw, _request(args={"q": "other"}), _failing())
+    result = await _wrap(mw, _request(), _failing())
+
+    # The identical streak restarted; only the weaker same-tool signal can speak.
+    assert "times in a row" not in str(result.content)
+
+
+async def test_success_does_not_clear_the_same_tool_tally() -> None:
+    mw = LoopGuardMiddleware()
+    for i in range(LOOP_GUARD_WARN_SAME_TOOL - 1):
+        await _wrap(mw, _request(args={"q": str(i)}), _failing())
+    await _wrap(mw, _request(args={"q": "fine"}), _succeeding())
+    result = await _wrap(mw, _request(args={"q": "last"}), _failing())
+
+    assert f"failed {LOOP_GUARD_WARN_SAME_TOOL} times this run" in result.content
+
+
+async def test_successful_result_is_returned_unmodified() -> None:
+    mw = LoopGuardMiddleware()
+    await _run(mw, LOOP_GUARD_WARN_IDENTICAL)
+    # Different arguments: a success that is ALSO the n-th identical call in a
+    # row now carries the repeat note (see the repeat tests below), so this one
+    # varies the args to isolate "a success is not decorated with a failure note".
+    result = await _wrap(mw, _request(args={"q": "different"}), _succeeding())
+
+    assert result.content == "ok"
+    assert result.additional_kwargs == {LOOP_GUARD_PROGRESS_KWARG: True}
+
+
+async def test_non_tool_message_result_passes_through_and_clears_the_streak() -> None:
+    mw = LoopGuardMiddleware()
+    await _run(mw, LOOP_GUARD_WARN_IDENTICAL - 1)
+    command: Command[Any] = Command(update={"messages": []})
+
+    async def handler(_request: ToolCallRequest) -> Command[Any]:
+        return command
+
+    assert await mw.awrap_tool_call(_request(), handler) is command
+    follow_up = await _wrap(mw, _request(), _failing())
+    assert "loop_guard_warned" not in follow_up.additional_kwargs
+
+
+async def test_a_successful_tool_message_never_feeds_the_counters() -> None:
+    mw = LoopGuardMiddleware()
+    for _ in range(LOOP_GUARD_STOP_SAME_TOOL + 5):
+        await _wrap(mw, _request(), _succeeding())
+
+    counters = mw._runs[("thread-1", _UNKNOWN_RUN)]
+    assert counters.per_tool == {} and counters.identical == {}
+
+
+# --- hard stop ---------------------------------------------------------------- #
+
+
+async def test_an_interactive_run_is_never_failure_stopped() -> None:
+    executed = 0
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal executed
+        executed += 1
+        return ToolMessage(content="boom", tool_call_id="call-1", name="search", status="error")
+
+    mw = LoopGuardMiddleware()
+    total = LOOP_GUARD_STOP_SAME_TOOL + 3
+    for i in range(total):
+        result = await _wrap(mw, _request(args={"q": str(i)}), handler)
+        assert "loop_guard_stopped" not in result.additional_kwargs
+    assert executed == total
+
+
+async def test_hard_stop_blocks_the_call_after_the_identical_limit() -> None:
+    executed = 0
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal executed
+        executed += 1
+        return ToolMessage(content="boom", tool_call_id="call-1", name="search", status="error")
+
+    mw = LoopGuardMiddleware()
+    results = [
+        await _wrap(mw, _request(execution_mode="background"), handler)
+        for _ in range(LOOP_GUARD_STOP_IDENTICAL + 1)
+    ]
+
+    assert executed == LOOP_GUARD_STOP_IDENTICAL  # the last call never reached the tool
+    for result in results[:-1]:
+        assert "loop_guard_stopped" not in result.additional_kwargs
+    blocked = results[-1]
+    assert blocked.additional_kwargs["loop_guard_stopped"] is True
+    assert blocked.status == "error"
+    assert blocked.tool_call_id == "call-1" and blocked.name == "search"
+    assert f"already failed {LOOP_GUARD_STOP_IDENTICAL} times" in blocked.content
+    assert "identical arguments" in blocked.content
+
+
+async def test_hard_stop_blocks_the_call_after_the_same_tool_limit() -> None:
+    executed = 0
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal executed
+        executed += 1
+        return ToolMessage(content="boom", tool_call_id="call-1", name="search", status="error")
+
+    mw = LoopGuardMiddleware()
+    # Fresh args each call keeps the identical tally at 1 so only the same-tool
+    # limit can be the thing that trips.
+    results = [
+        await _wrap(mw, _request(execution_mode="background", args={"q": str(i)}), handler)
+        for i in range(LOOP_GUARD_STOP_SAME_TOOL + 1)
+    ]
+
+    assert executed == LOOP_GUARD_STOP_SAME_TOOL
+    blocked = results[-1]
+    assert blocked.additional_kwargs["loop_guard_stopped"] is True
+    assert f"already failed {LOOP_GUARD_STOP_SAME_TOOL} times this run" in blocked.content
+    assert "identical arguments" not in blocked.content
+
+
+async def test_hard_stop_leaves_a_healthy_tool_alone() -> None:
+    mw = LoopGuardMiddleware()
+    # Fresh arguments each call: a tool doing real work is never blocked, however
+    # often it runs. Re-issuing the SAME call is the loop the repeat guard exists
+    # to catch, and is covered separately.
+    for i in range(LOOP_GUARD_STOP_SAME_TOOL + 5):
+        result = await _wrap(
+            mw, _request(execution_mode="background", args={"q": str(i)}), _succeeding(f"ok {i}")
+        )
+        assert result.content == f"ok {i}"
+
+
+async def test_hard_stop_keeps_blocking_while_the_model_retries() -> None:
+    mw = LoopGuardMiddleware()
+    for _ in range(LOOP_GUARD_STOP_IDENTICAL):
+        await _wrap(mw, _request(execution_mode="background"), _failing())
+
+    for _ in range(3):
+        blocked = await _wrap(mw, _request(execution_mode="background"), _failing())
+        assert blocked.additional_kwargs["loop_guard_stopped"] is True
+
+
+async def test_hard_stop_never_blocks_a_different_tool() -> None:
+    mw = LoopGuardMiddleware()
+    for _ in range(LOOP_GUARD_STOP_IDENTICAL):
+        await _wrap(
+            mw, _request(execution_mode="background", name="broken"), _failing(name="broken")
+        )
+
+    healthy = await _wrap(
+        mw, _request(execution_mode="background", name="healthy"), _succeeding(name="healthy")
+    )
+    assert healthy.content == "ok"
+
+
+async def test_a_success_elsewhere_lifts_the_failure_stop_but_not_the_repeat_stop() -> None:
+    # Any success clears the consecutive failure streak, so the identical-failure
+    # stop lifts; the per-run repeat count, which interleaving cannot reset, stops it.
+    executed = 0
+
+    async def broken(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal executed
+        executed += 1
+        return ToolMessage(content="boom", tool_call_id="call-1", name="broken", status="error")
+
+    mw = LoopGuardMiddleware()
+    for _ in range(LOOP_GUARD_STOP_IDENTICAL):
+        await _wrap(mw, _request(execution_mode="background", name="broken"), broken)
+    await _wrap(
+        mw, _request(execution_mode="background", name="healthy"), _succeeding(name="healthy")
+    )
+    for _ in range(LOOP_GUARD_STOP_IDENTICAL + 1, LOOP_GUARD_STOP_REPEAT):
+        reopened = await _wrap(mw, _request(execution_mode="background", name="broken"), broken)
+        assert "loop_guard_stopped" not in reopened.additional_kwargs
+
+    blocked = await _wrap(mw, _request(execution_mode="background", name="broken"), broken)
+    assert blocked.additional_kwargs["loop_guard_stopped"] is True
+    assert f"called {LOOP_GUARD_STOP_REPEAT} times this run" in blocked.content
+    assert executed == LOOP_GUARD_STOP_REPEAT - 1
+
+
+# --- per-run isolation -------------------------------------------------------- #
+
+
+async def test_counters_do_not_leak_between_threads() -> None:
+    mw = LoopGuardMiddleware()
+    await _run(mw, LOOP_GUARD_WARN_IDENTICAL - 1, thread_id="thread-a")
+    result = await _wrap(mw, _request(thread_id="thread-b"), _failing())
+
+    assert "loop_guard_warned" not in result.additional_kwargs
+    assert set(mw._runs) == {("thread-a", _UNKNOWN_RUN), ("thread-b", _UNKNOWN_RUN)}
+
+
+async def test_missing_thread_id_falls_back_to_a_single_bucket() -> None:
+    mw = LoopGuardMiddleware()
+    await _wrap(mw, _request(thread_id=None), _failing())
+    assert list(mw._runs) == [(_UNKNOWN_RUN, _UNKNOWN_RUN)]
+
+
+async def test_run_key_survives_a_request_without_a_runtime() -> None:
+    request = ToolCallRequest(
+        tool_call={"name": "search", "args": {}, "id": "call-1"},
+        tool=None,
+        state={},
+        runtime=None,
+    )
+    assert LoopGuardMiddleware._run_key(runtime_configurable(request)) == (
+        _UNKNOWN_RUN,
+        _UNKNOWN_RUN,
+    )
+
+
+async def test_run_key_survives_a_non_mapping_config() -> None:
+    request = ToolCallRequest(
+        tool_call={"name": "search", "args": {}, "id": "call-1"},
+        tool=None,
+        state={},
+        runtime=_runtime(SimpleNamespace(configurable={"thread_id": "t"})),
+    )
+    assert LoopGuardMiddleware._run_key(runtime_configurable(request)) == (
+        _UNKNOWN_RUN,
+        _UNKNOWN_RUN,
+    )
+
+
+async def test_oldest_run_is_evicted_once_the_cap_is_passed() -> None:
+    mw = LoopGuardMiddleware(max_tracked_runs=2)
+    for thread_id in ("a", "b", "c"):
+        await _wrap(mw, _request(thread_id=thread_id), _failing())
+
+    assert list(mw._runs) == [("b", _UNKNOWN_RUN), ("c", _UNKNOWN_RUN)]
+
+
+async def test_touching_a_run_protects_it_from_eviction() -> None:
+    mw = LoopGuardMiddleware(max_tracked_runs=2)
+    for thread_id in ("a", "b"):
+        await _wrap(mw, _request(thread_id=thread_id), _failing())
+    await _wrap(mw, _request(thread_id="a"), _failing())  # refreshes "a"
+    await _wrap(mw, _request(thread_id="c"), _failing())
+
+    assert list(mw._runs) == [
+        ("a", _UNKNOWN_RUN),
+        ("c", _UNKNOWN_RUN),
+    ]  # "b" was least recently used
+
+
+async def test_evicting_a_run_forgets_its_tally() -> None:
+    mw = LoopGuardMiddleware(max_tracked_runs=1)
+    await _run(mw, LOOP_GUARD_WARN_IDENTICAL - 1, thread_id="a")
+    await _wrap(mw, _request(thread_id="b"), _failing())  # evicts "a"
+    result = await _wrap(mw, _request(thread_id="a"), _failing())
+
+    assert "loop_guard_warned" not in result.additional_kwargs
+
+
+# --- tool-call shapes and argument keying ------------------------------------- #
+
+
+async def test_attribute_style_tool_call_is_read_correctly() -> None:
+    tool_call = SimpleNamespace(name="objtool", id="obj-1", args={"k": "v"})
+    request = ToolCallRequest(
+        tool_call=cast(Any, tool_call),
+        tool=None,
+        state={},
+        runtime=_runtime({"configurable": {"thread_id": "t", "execution_mode": "background"}}),
+    )
+    mw = LoopGuardMiddleware()
+    for _ in range(LOOP_GUARD_STOP_IDENTICAL):
+        await _wrap(mw, request, _failing(name="objtool"))
+    blocked = await _wrap(mw, request, _failing(name="objtool"))
+
+    assert blocked.additional_kwargs["loop_guard_stopped"] is True
+    assert blocked.tool_call_id == "obj-1"
+    assert "`objtool`" in blocked.content
+
+
+def test_argument_key_ignores_key_ordering() -> None:
+    key = call_key
+    assert key({"a": 1, "b": 2}) == key({"b": 2, "a": 1})
+
+
+def test_argument_key_separates_different_arguments() -> None:
+    key = call_key
+    assert key({"q": "a"}) != key({"q": "b"})
+
+
+def test_argument_key_survives_unserializable_arguments() -> None:
+    circular: dict[str, Any] = {}
+    circular["self"] = circular  # json.dumps raises ValueError on this
+    assert call_key(circular)
+
+
+def test_unserializable_arguments_still_key_by_their_value() -> None:
+    first: dict[str, Any] = {"n": 1}
+    first["self"] = first
+    second: dict[str, Any] = {"n": 2}
+    second["self"] = second
+
+    assert call_key(first) != call_key(second)
+
+
+def test_a_value_json_cannot_encode_still_keys_regardless_of_order() -> None:
+    when = datetime(2026, 12, 4, tzinfo=UTC)
+
+    assert call_key({"at": when, "q": 1}) == call_key({"q": 1, "at": when})
+
+
+def test_a_turn_with_the_same_call_on_new_arguments_is_a_new_turn() -> None:
+    assert turn_signature(_turn(("read", {"page": 1}))) != turn_signature(
+        _turn(("read", {"page": 2}))
+    )
+
+
+async def test_differently_ordered_arguments_extend_the_same_streak() -> None:
+    mw = LoopGuardMiddleware()
+    await _wrap(mw, _request(args={"a": 1, "b": 2}), _failing())
+    result = await _wrap(mw, _request(args={"b": 2, "a": 1}), _failing())
+
+    # Same call semantically, so it must count as a repeat rather than resetting.
+    assert f"failed {LOOP_GUARD_WARN_IDENTICAL} times in a row" in result.content
+
+
+# --- note appending against the possible content shapes ----------------------- #
+
+
+def test_note_is_appended_to_string_content() -> None:
+    message = ToolMessage(content="original", tool_call_id="1", name="t", status="error")
+    LoopGuardMiddleware._append_note(message, "NOTE")
+    assert message.content == "originalNOTE"
+    assert message.additional_kwargs["loop_guard_warned"] is True
+
+
+def test_note_becomes_an_extra_block_for_list_content() -> None:
+    blocks: list[str | dict[Any, Any]] = [{"type": "text", "text": "original"}]
+    message = ToolMessage(content=blocks, tool_call_id="1", name="t", status="error")
+    LoopGuardMiddleware._append_note(message, "NOTE")
+    assert message.content == [{"type": "text", "text": "original"}, "NOTE"]
+
+
+def test_note_appending_preserves_existing_additional_kwargs() -> None:
+    message = ToolMessage(
+        content="original",
+        tool_call_id="1",
+        name="t",
+        status="error",
+        additional_kwargs={"keep": "me"},
+    )
+    LoopGuardMiddleware._append_note(message, "NOTE")
+    assert message.additional_kwargs == {"keep": "me", "loop_guard_warned": True}
+
+
+def test_note_appending_stringifies_unexpected_content() -> None:
+    message = ToolMessage(content="original", tool_call_id="1", name="t", status="error")
+    object.__setattr__(message, "content", 42)  # neither str nor list
+    LoopGuardMiddleware._append_note(message, "NOTE")
+    assert message.content == "42NOTE"
+
+
+# --- threshold helpers, exercised directly ------------------------------------ #
+
+
+def test_no_hard_stop_message_below_both_limits() -> None:
+    mw = LoopGuardMiddleware()
+    assert (
+        mw._hard_stop_message(
+            "search", "1", LOOP_GUARD_STOP_IDENTICAL - 1, LOOP_GUARD_STOP_SAME_TOOL - 1
+        )
+        is None
+    )
+
+
+def test_no_warning_note_below_both_limits() -> None:
+    mw = LoopGuardMiddleware()
+    assert (
+        mw._warning_note("search", LOOP_GUARD_WARN_IDENTICAL - 1, LOOP_GUARD_WARN_SAME_TOOL - 1)
+        is None
+    )
+
+
+def test_fresh_run_counters_start_empty() -> None:
+    # Every slot, not just the tallies: a run that started mid-streak would
+    # warn or hard-stop a tool on its first call of the run.
+    counters = _RunCounters()
+    assert counters.identical == {}
+    assert counters.per_tool == {}
+    assert counters.last_failure_key is None
+    assert counters.calls == {}
+
+
+# --- repeat detection: identical calls regardless of outcome ------------------ #
+# A successful re-issued call (a re-sent handoff, the same search twice) is still a loop, caught by its own counter.
+
+
+async def test_identical_successful_calls_are_warned_at_the_repeat_threshold() -> None:
+    mw = LoopGuardMiddleware()
+    results = [await _wrap(mw, _request(), _succeeding()) for _ in range(LOOP_GUARD_WARN_REPEAT)]
+
+    assert "[Loop guard:" not in results[0].content
+    assert f"called {LOOP_GUARD_WARN_REPEAT} times this run" in results[-1].content
+    # The note rides after the separator the record reads through, so the
+    # result stays a JSON document to everything that parses it.
+    content = results[-1].content
+    assert isinstance(content, str)
+    assert content.startswith("ok" + TOOL_RESULT_NOTE_SEPARATOR)
+    assert results[-1].additional_kwargs["loop_guard_warned"] is True
+
+
+async def test_different_arguments_never_trip_the_repeat_warning() -> None:
+    mw = LoopGuardMiddleware()
+    for i in range(LOOP_GUARD_WARN_REPEAT + 2):
+        result = await _wrap(mw, _request(args={"q": str(i)}), _succeeding(f"ok {i}"))
+        assert "[Loop guard:" not in result.content
+
+
+async def test_hard_stop_blocks_a_repeated_successful_call_without_executing() -> None:
+    executed = 0
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal executed
+        executed += 1
+        return ToolMessage(content="ok", tool_call_id="call-1", name="search")
+
+    mw = LoopGuardMiddleware()
+    results = [
+        await _wrap(mw, _request(execution_mode="background"), handler)
+        for _ in range(LOOP_GUARD_STOP_REPEAT)
+    ]
+
+    assert executed == LOOP_GUARD_STOP_REPEAT - 1  # the last call never reached the tool
+    blocked = results[-1]
+    assert blocked.additional_kwargs["loop_guard_stopped"] is True
+    assert blocked.status == "error"
+    assert f"limit {LOOP_GUARD_STOP_REPEAT}" in blocked.content
+
+
+async def test_the_repeat_streak_is_per_thread() -> None:
+    mw = LoopGuardMiddleware()
+    # Each thread stops one short of the threshold while the combined count goes
+    # past it — a shared counter would warn here, a per-thread one cannot.
+    for _ in range(LOOP_GUARD_WARN_REPEAT - 1):
+        for thread in ("thread-a", "thread-b"):
+            result = await _wrap(mw, _request(thread_id=thread), _succeeding())
+            assert "[Loop guard:" not in result.content
+
+
+async def test_the_repeat_block_spells_out_the_count_the_limit_and_the_way_out() -> None:
+    """Asserted verbatim: a message could still contain "Loop guard" while dropping the count, limit, or instruction the model needs."""
+    log.reset()
+    mw = LoopGuardMiddleware()
+    blocked = [
+        await _wrap(mw, _request(execution_mode="background"), _succeeding())
+        for _ in range(LOOP_GUARD_STOP_REPEAT)
+    ][-1]
+
+    assert blocked.content == (
+        "[Loop guard] Blocked without executing: `search` has already been "
+        f"called {LOOP_GUARD_STOP_REPEAT} times this run with identical arguments (limit "
+        f"{LOOP_GUARD_STOP_REPEAT}). Re-running it will return the same result — "
+        "reuse the earlier result, or if the task is done, stop and report it."
+    )
+    assert blocked.name == "search"  # the frontend keys the tool card off this
+
+
+async def test_a_repeat_block_is_reported_with_the_tool_and_the_streak() -> None:
+    # The wide event is the only trace a call was refused; without the tool name
+    # and the streak an operator cannot tell which tool the guard is capping.
+    log.reset()
+    mw = LoopGuardMiddleware()
+    for _ in range(LOOP_GUARD_STOP_REPEAT):
+        await _wrap(mw, _request(execution_mode="background"), _succeeding())
+
+    blocks = _warnings("Loop guard hard-stopped tool — redundant duplicate call not executed")
+    assert len(blocks) == 1
+    assert blocks[0]["tool_name"] == "search"
+    assert blocks[0]["repeat"] == LOOP_GUARD_STOP_REPEAT
+
+
+async def test_the_repeat_warning_note_is_appended_verbatim() -> None:
+    log.reset()
+    mw = LoopGuardMiddleware()
+    warned = [await _wrap(mw, _request(), _succeeding()) for _ in range(LOOP_GUARD_WARN_REPEAT)][-1]
+
+    assert warned.content == (
+        "ok"
+        f"\n\n[Loop guard: `search` has now been called {LOOP_GUARD_WARN_REPEAT} times this run "
+        "with identical arguments. The result won't change — reuse the earlier result "
+        "and move on instead of repeating this call.]"
+    )
+
+    notes = _warnings("Loop guard repeat-warning appended for tool")
+    assert len(notes) == 1
+    assert notes[0]["tool_name"] == "search"
+    assert notes[0]["repeat"] == LOOP_GUARD_WARN_REPEAT
+
+
+async def test_an_identical_failing_run_reports_the_failure_stop_not_the_repeat_one() -> None:
+    """Both counters trip on the same call; the specific diagnosis has to win."""
+    mw = LoopGuardMiddleware()
+    results = [
+        await _wrap(mw, _request(execution_mode="background"), _failing())
+        for _ in range(LOOP_GUARD_STOP_IDENTICAL + 1)
+    ]
+
+    blocked = results[-1]
+    assert f"already failed {LOOP_GUARD_STOP_IDENTICAL} times" in blocked.content
+
+
+# --- per-run repeat counting and per-call hard stop ----------------------------- #
+# Live: one retrieve_tools query 14 times, interleaved, to the recursion limit — a
+# consecutive-only count reset each time, and the build-time hard stop was off.
+
+
+@pytest.mark.regression
+async def test_interleaved_identical_calls_still_trip_the_repeat_warning() -> None:
+    mw = LoopGuardMiddleware()
+    results: list[ToolMessage] = []
+    for _ in range(LOOP_GUARD_WARN_REPEAT):
+        results.append(await _wrap(mw, _request(args={"q": "same"}), _succeeding()))
+        await _wrap(mw, _request(args={"q": "other"}), _succeeding())
+
+    assert "[Loop guard:" not in results[-2].content
+    assert f"called {LOOP_GUARD_WARN_REPEAT} times this run" in results[-1].content
+
+
+@pytest.mark.regression
+async def test_a_background_run_hard_stops_an_interleaved_repeat() -> None:
+    executed = 0
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal executed
+        executed += 1
+        return ToolMessage(content="ok", tool_call_id="call-1", name="search")
+
+    mw = LoopGuardMiddleware()
+    results: list[ToolMessage] = []
+    for _ in range(LOOP_GUARD_STOP_REPEAT):
+        results.append(
+            await _wrap(mw, _request(args={"q": "same"}, execution_mode="background"), handler)
+        )
+        await _wrap(mw, _request(args={"q": "other"}), _succeeding())
+
+    assert executed == LOOP_GUARD_STOP_REPEAT - 1  # the last repeat never reached the tool
+    assert results[-1].additional_kwargs["loop_guard_stopped"] is True
+    assert f"limit {LOOP_GUARD_STOP_REPEAT}" in results[-1].content
+
+
+@pytest.mark.regression
+async def test_a_background_run_hard_stops_identical_failures() -> None:
+    mw = LoopGuardMiddleware()
+    results = await _run(mw, LOOP_GUARD_STOP_IDENTICAL + 1, execution_mode="background")
+
+    assert results[-1].additional_kwargs["loop_guard_stopped"] is True
+    assert f"already failed {LOOP_GUARD_STOP_IDENTICAL} times" in results[-1].content
+
+
+async def test_an_interactive_run_is_stopped_on_an_identical_repeat_too() -> None:
+    executed = 0
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal executed
+        executed += 1
+        return ToolMessage(content="ok", tool_call_id="call-1", name="search")
+
+    mw = LoopGuardMiddleware()
+    results = [
+        await _wrap(mw, _request(execution_mode="interactive"), handler)
+        for _ in range(LOOP_GUARD_STOP_REPEAT)
+    ]
+
+    assert executed == LOOP_GUARD_STOP_REPEAT - 1
+    assert results[-1].additional_kwargs["loop_guard_stopped"] is True
+
+
+async def test_only_a_new_call_with_a_new_result_is_progress() -> None:
+    mw = LoopGuardMiddleware()
+
+    first = await _wrap(mw, _request(args={"page": 1}), _succeeding("page one"))
+    repeated = await _wrap(mw, _request(args={"page": 1}), _succeeding("page one"))
+    same_result = await _wrap(mw, _request(args={"page": 2}), _succeeding("page one"))
+    failed = await _wrap(mw, _request(args={"page": 3}), _failing())
+    fresh = await _wrap(mw, _request(args={"page": 4}), _succeeding("page four"))
+
+    stamped = [
+        LOOP_GUARD_PROGRESS_KWARG in m.additional_kwargs
+        for m in (first, repeated, same_result, failed, fresh)
+    ]
+    assert stamped == [True, False, False, False, True]
+
+
+@pytest.mark.regression
+async def test_repeats_do_not_carry_over_between_runs_of_one_thread() -> None:
+    # The executor keeps one thread per conversation, so each turn (and each
+    # scheduled run) is a new root request on the same thread. Counting across
+    # them would warn — and in the background, block — a call made once per run.
+    mw = LoopGuardMiddleware()
+    for run in ("turn-1", "turn-2"):
+        for _ in range(LOOP_GUARD_WARN_REPEAT - 1):
+            result = await _wrap(mw, _request(root_request_id=run), _succeeding())
+            assert "[Loop guard:" not in result.content
+
+
+# --- failures reported in the result body ------------------------------------ #
+
+_FAILED_BODIES = [
+    pytest.param(
+        '{"successful": false, "error": "Gmail connection expired", "data": {}}',
+        id="composio-error",
+    ),
+    pytest.param('{"successful": false, "data": {}}', id="composio-no-error-text"),
+    pytest.param('{"error": "Todo not found"}', id="dict-error"),
+    pytest.param('{"success": false, "message": "Reminder not found"}', id="success-false"),
+]
+
+
+@pytest.mark.parametrize("body", _FAILED_BODIES)
+async def test_hard_stop_counts_a_failure_reported_in_the_result_body(body: str) -> None:
+    executed = 0
+
+    async def handler(_request: ToolCallRequest) -> ToolMessage:
+        nonlocal executed
+        executed += 1
+        return ToolMessage(content=body, tool_call_id="call-1", name="GMAIL_SEND_EMAIL")
+
+    mw = LoopGuardMiddleware()
+    results = [
+        await _wrap(
+            mw,
+            _request(name="GMAIL_SEND_EMAIL", execution_mode="background", args={"to": str(i)}),
+            handler,
+        )
+        for i in range(LOOP_GUARD_STOP_SAME_TOOL + 1)
+    ]
+
+    assert executed == LOOP_GUARD_STOP_SAME_TOOL
+    assert results[-1].additional_kwargs["loop_guard_stopped"] is True
+
+
+async def test_a_successful_body_with_an_empty_error_field_is_not_a_failure() -> None:
+    mw = LoopGuardMiddleware()
+    body = '{"successful": true, "error": null, "data": {"id": "m1"}}'
+    for i in range(LOOP_GUARD_STOP_SAME_TOOL + 1):
+        result = await _wrap(
+            mw,
+            _request(name="GMAIL_SEND_EMAIL", execution_mode="background", args={"to": str(i)}),
+            _succeeding(body, name="GMAIL_SEND_EMAIL"),
+        )
+        assert "loop_guard_stopped" not in result.additional_kwargs
+
+
+async def test_the_same_result_from_another_tool_is_still_progress() -> None:
+    mw = LoopGuardMiddleware()
+
+    first = await _wrap(mw, _request(name="search"), _succeeding("ok", name="search"))
+    other = await _wrap(mw, _request(name="lookup"), _succeeding("ok", name="lookup"))
+
+    stamped = [LOOP_GUARD_PROGRESS_KWARG in m.additional_kwargs for m in (first, other)]
+    assert stamped == [True, True]
+
+
+async def test_a_command_wrapped_result_is_stamped_as_progress() -> None:
+    """spawn_subagent answers with a Command; a run that only spawns still makes progress."""
+    mw = LoopGuardMiddleware()
+    message = ToolMessage(content="spawned", tool_call_id="call-1", name="spawn_subagent")
+
+    async def handler(_request: ToolCallRequest) -> Command[Any]:
+        return Command(update={"messages": [message]})
+
+    await mw.awrap_tool_call(_request(name="spawn_subagent"), handler)
+
+    assert message.additional_kwargs == {LOOP_GUARD_PROGRESS_KWARG: True}
+
+
+# --- stuck signals: what a stalled run reports it was stuck on ---------------- #
+
+
+async def test_paging_that_returns_an_old_result_is_signalled_same_result_untouched() -> None:
+    mw = LoopGuardMiddleware()
+    pages = [
+        await _wrap(mw, _request(args={"page": page}), _succeeding("no more results"))
+        for page in range(LOOP_GUARD_SAME_RESULT_SIGNAL)
+    ]
+
+    assert [LOOP_GUARD_SIGNAL_KWARG in p.additional_kwargs for p in pages] == [
+        *([False] * (LOOP_GUARD_SAME_RESULT_SIGNAL - 1)),
+        True,
+    ]
+    assert pages[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.SAME_RESULT
+    assert pages[-1].content == "no more results"
+
+
+# --- read cache: a repeated read is answered from what the run already has ----- #
+
+_FETCHED = "thread t1: 3 messages from Ana"
+
+
+def _folded_read_state(name: str = "GMAIL_FETCH_THREAD") -> dict[str, Any]:
+    """Build a run whose fold took its earlier read out of the thread into its work log."""
+    request = HumanMessage(content="triage my inbox", id="request-1")
+    record = WorkRecord(
+        request_id="request-1",
+        call={"name": name, "args": {"thread_ids": ["t1"]}, "id": "early", "type": "tool_call"},
+        result=_FETCHED,
+    )
+    return {"messages": [request], "work_log": [record]}
+
+
+def _read_request(state: dict[str, Any], *, name: str = "GMAIL_FETCH_THREAD") -> ToolCallRequest:
+    request = _request(name=name, args={"thread_ids": ["t1"]}, call_id="again")
+    return request.override(state=state, tool=_tool_named(name))
+
+
+@pytest.fixture
+def reads_only() -> Iterator[AsyncMock]:
+    with patch(
+        "app.agents.middleware.loop_guard.is_read_only", AsyncMock(return_value=True)
+    ) as judged:
+        yield judged
+
+
+async def test_a_read_folded_away_is_answered_from_the_work_log_not_run_again(
+    reads_only: AsyncMock,
+) -> None:
+    """Regression: after a fold the run re-fetched what it had, then the repeat guard blocked it."""
+    handler = AsyncMock(side_effect=_succeeding("fetched again"))
+
+    result = await _wrap(LoopGuardMiddleware(), _read_request(_folded_read_state()), handler)
+
+    handler.assert_not_awaited()
+    assert result.status == "success"
+    assert result.content == f"{_FETCHED}{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}"
+    assert result.tool_call_id == "again"
+    assert "loop_guard_stopped" not in result.additional_kwargs
+    reads_only.assert_awaited_once()
+
+
+async def test_a_read_past_the_repeat_block_gets_its_saved_result_instead(
+    reads_only: AsyncMock,
+) -> None:
+    del reads_only
+    mw = LoopGuardMiddleware()
+    request = HumanMessage(content="check it", id="request-1")
+    earlier = [
+        AIMessage(content="", tool_calls=[{"name": "search", "args": {"q": "x"}, "id": "c0"}]),
+        ToolMessage(content="the answer", tool_call_id="c0", name="search"),
+    ]
+    state = {"messages": [request, *earlier]}
+    results = [
+        await _wrap(
+            mw,
+            _request().override(state=state, tool=_tool_named("search")),
+            _succeeding("the answer"),
+        )
+        for _ in range(LOOP_GUARD_STOP_REPEAT)
+    ]
+
+    assert all("loop_guard_stopped" not in r.additional_kwargs for r in results)
+    assert results[-1].content == (
+        f"the answer{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}"
+    )
+
+
+async def test_a_side_effect_past_the_repeat_block_is_still_blocked() -> None:
+    mw = LoopGuardMiddleware()
+    request = HumanMessage(content="send it", id="request-1")
+    earlier = [
+        AIMessage(content="", tool_calls=[{"name": "search", "args": {"q": "x"}, "id": "c0"}]),
+        ToolMessage(content="sent", tool_call_id="c0", name="search"),
+    ]
+    state = {"messages": [request, *earlier]}
+    with patch("app.agents.middleware.loop_guard.is_read_only", AsyncMock(return_value=False)):
+        results = [
+            await _wrap(mw, _request().override(state=state), _succeeding("sent"))
+            for _ in range(LOOP_GUARD_STOP_REPEAT)
+        ]
+
+    assert results[-1].additional_kwargs.get("loop_guard_stopped") is True
+
+
+async def test_a_workspace_read_after_a_fold_runs_again(reads_only: AsyncMock) -> None:
+    """A file the run reads may have changed under it since, so it is never answered stale."""
+    handler = AsyncMock(side_effect=_succeeding("current file", name="read"))
+
+    result = await _wrap(
+        LoopGuardMiddleware(),
+        _read_request(_folded_read_state("read"), name="read"),
+        handler,
+    )
+
+    handler.assert_awaited_once()
+    assert result.content == "current file"
+    reads_only.assert_not_awaited()
+
+
+async def test_a_repeated_call_is_signalled_identical_repeat() -> None:
+    mw = LoopGuardMiddleware()
+    results = [await _wrap(mw, _request(), _succeeding()) for _ in range(LOOP_GUARD_STOP_REPEAT)]
+
+    assert (
+        results[LOOP_GUARD_WARN_REPEAT - 2].additional_kwargs.get(LOOP_GUARD_SIGNAL_KWARG) is None
+    )
+    for result in (results[LOOP_GUARD_WARN_REPEAT - 1], results[-1]):
+        assert result.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT
+
+
+async def test_failures_are_signalled_by_how_they_repeat() -> None:
+    mw = LoopGuardMiddleware()
+    identical = await _run(mw, LOOP_GUARD_WARN_IDENTICAL)
+    spread = [
+        await _wrap(mw, _request(name="lookup", args={"q": str(i)}), _failing(name="lookup"))
+        for i in range(LOOP_GUARD_WARN_SAME_TOOL)
+    ]
+
+    assert identical[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_FAILURE
+    assert spread[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.SAME_TOOL_FAILURE
+
+
+def _turn(*calls: tuple[str, dict[str, Any]]) -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": n, "args": a, "id": f"c{i}"} for i, (n, a) in enumerate(calls)],
+    )
+
+
+def test_a_turn_is_named_by_its_calls_not_their_ids_or_order() -> None:
+    first = _turn(("read", {"page": 1}), ("send", {"to": "a"}))
+    reordered = AIMessage(content="", tool_calls=list(reversed(first.tool_calls)))
+
+    assert turn_signature(first) == turn_signature(reordered)
+    assert turn_signature(first) != turn_signature(_turn(("read", {"page": 2})))
+    assert turn_signature(AIMessage(content="done")) == turn_signature(AIMessage(content="again"))
+
+
+@pytest.mark.parametrize(
+    ("turns", "signal"),
+    [
+        pytest.param("AAA", StallSignal.IDENTICAL_REPEAT, id="one-turn-three-times"),
+        pytest.param("ABABAB", StallSignal.OSCILLATION, id="period-two"),
+        pytest.param("xABCABCABC", StallSignal.OSCILLATION, id="period-three-after-progress"),
+        pytest.param("AA", None, id="two-is-not-yet-a-loop"),
+        pytest.param("ABABA", None, id="period-two-not-yet-thrice"),
+        pytest.param("ABCDABCDABCD", None, id="period-four-is-work"),
+        pytest.param("ABCDEF", None, id="all-new"),
+    ],
+)
+def test_the_latest_turns_are_stuck_only_in_a_short_cycle_seen_three_times(
+    turns: str, signal: StallSignal | None
+) -> None:
+    assert stuck_cycle(list(turns)) is signal
+
+
+def _tool_named(name: str) -> MagicMock:
+    tool = MagicMock()
+    tool.name = name
+    return tool
+
+
+async def test_a_reused_read_is_named_and_stamped_as_the_call_it_answers(
+    reads_only: AsyncMock,
+) -> None:
+    result = await _wrap(
+        LoopGuardMiddleware(), _read_request(_folded_read_state()), _succeeding("unused")
+    )
+
+    assert result.name == "GMAIL_FETCH_THREAD"
+    assert result.additional_kwargs == {LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value}
+
+
+async def test_a_direct_tool_is_judged_as_itself(reads_only: AsyncMock) -> None:
+    fetch = _tool_named("GMAIL_FETCH_THREAD")
+    request = _read_request(_folded_read_state()).override(tool=fetch)
+    with patch("app.agents.middleware.loop_guard.resolve_tool", AsyncMock()) as resolve:
+        await _wrap(LoopGuardMiddleware(), request, _succeeding("unused"))
+
+    resolve.assert_not_awaited()
+    reads_only.assert_awaited_once_with(fetch)
+
+
+def _proxied_read(state: dict[str, Any]) -> ToolCallRequest:
+    """Build a read that reaches the guard through the execute proxy, as code mode sends it."""
+    return ToolCallRequest(
+        tool_call={
+            "name": "execute",
+            "args": {
+                "task_description": "Re-reading the thread",
+                "tool_name": "GMAIL_FETCH_THREAD",
+                "data": {"thread_ids": ["t1"]},
+            },
+            "id": "again",
+        },
+        tool=_tool_named("execute"),
+        state=state,
+        runtime=_runtime({"configurable": {"thread_id": "thread-1", "user_id": "user-9"}}),
+    )
+
+
+async def test_a_proxied_read_is_judged_as_the_tool_it_really_runs(
+    reads_only: AsyncMock,
+) -> None:
+    fetch = _tool_named("GMAIL_FETCH_THREAD")
+    resolved = AsyncMock(return_value=ResolvedTool("GMAIL_FETCH_THREAD", fetch, True))
+    with patch("app.agents.middleware.loop_guard.resolve_tool", resolved):
+        result = await _wrap(
+            LoopGuardMiddleware(), _proxied_read(_folded_read_state()), _succeeding("unused")
+        )
+
+    resolved.assert_awaited_once_with("user-9", "GMAIL_FETCH_THREAD")
+    reads_only.assert_awaited_once_with(fetch)
+    assert result.content == f"{_FETCHED}{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}"
+    assert result.name == "execute"
+
+
+async def test_a_proxied_tool_that_no_longer_resolves_is_judged_as_nothing() -> None:
+    judged = AsyncMock(return_value=False)
+    handler = AsyncMock(side_effect=_succeeding("fetched again", name="execute"))
+    with (
+        patch("app.agents.middleware.loop_guard.resolve_tool", AsyncMock(return_value=None)),
+        patch("app.agents.middleware.loop_guard.is_read_only", judged),
+    ):
+        await _wrap(LoopGuardMiddleware(), _proxied_read(_folded_read_state()), handler)
+
+    judged.assert_not_awaited()
+    handler.assert_awaited_once()
+
+
+async def test_a_read_the_classifier_cannot_judge_runs_as_any_call() -> None:
+    handler = AsyncMock(side_effect=_succeeding("fetched again"))
+    with patch(
+        "app.agents.middleware.loop_guard.is_read_only",
+        AsyncMock(side_effect=RuntimeError("classifier down")),
+    ):
+        result = await _wrap(LoopGuardMiddleware(), _read_request(_folded_read_state()), handler)
+
+    handler.assert_awaited_once()
+    assert result.content == "fetched again"
+
+
+def _read_then(later_tool: str) -> dict[str, Any]:
+    """Build a run whose fold took both its read and a later call into its work log."""
+    state = _folded_read_state()
+    later = WorkRecord(
+        request_id="request-1",
+        call={
+            "name": later_tool,
+            "args": {"thread_ids": ["t1"]},
+            "id": "later",
+            "type": "tool_call",
+        },
+        result="done",
+    )
+    return {**state, "work_log": [*state["work_log"], later]}
+
+
+async def _judge_by_name(tool: MagicMock | None) -> bool:
+    return tool is not None and tool.name != "GMAIL_TRASH_THREAD"
+
+
+async def _resolve_by_name(_user_id: str | None, name: str) -> ResolvedTool:
+    return ResolvedTool(name, _tool_named(name), True)
+
+
+@pytest.mark.parametrize(
+    ("later_tool", "reused"),
+    [("GMAIL_TRASH_THREAD", False), ("GMAIL_LIST_LABELS", True)],
+)
+async def test_a_saved_read_is_reused_only_while_nothing_since_has_written(
+    later_tool: str, reused: bool
+) -> None:
+    """A thread trashed after it was read reads differently now, so it is fetched again."""
+    handler = AsyncMock(side_effect=_succeeding("fetched again", name="GMAIL_FETCH_THREAD"))
+    request = _read_request(_read_then(later_tool)).override(tool=_tool_named("GMAIL_FETCH_THREAD"))
+    with (
+        patch(
+            "app.agents.middleware.loop_guard.resolve_tool", AsyncMock(side_effect=_resolve_by_name)
+        ),
+        patch(
+            "app.agents.middleware.loop_guard.is_read_only", AsyncMock(side_effect=_judge_by_name)
+        ),
+    ):
+        result = await _wrap(LoopGuardMiddleware(), request, handler)
+
+    assert (handler.await_count == 0) is reused
+    assert (result.content == "fetched again") is not reused
+
+
+async def test_a_later_tool_that_cannot_be_resolved_means_the_read_runs_again() -> None:
+    handler = AsyncMock(side_effect=_succeeding("fetched again", name="GMAIL_FETCH_THREAD"))
+    request = _read_request(_read_then("GMAIL_LIST_LABELS")).override(
+        tool=_tool_named("GMAIL_FETCH_THREAD")
+    )
+    with (
+        patch(
+            "app.agents.middleware.loop_guard.resolve_tool",
+            AsyncMock(side_effect=RuntimeError("registry down")),
+        ),
+        patch(
+            "app.agents.middleware.loop_guard.is_read_only", AsyncMock(side_effect=_judge_by_name)
+        ),
+    ):
+        result = await _wrap(LoopGuardMiddleware(), request, handler)
+
+    handler.assert_awaited_once()
+    assert result.content == "fetched again"
+
+
+async def test_a_saved_success_breaks_the_consecutive_identical_streak(
+    reads_only: AsyncMock,
+) -> None:
+    del reads_only
+    mw = LoopGuardMiddleware()
+    await _run(mw, LOOP_GUARD_WARN_IDENTICAL - 1)
+    reused = await _wrap(mw, _read_request(_folded_read_state()), AsyncMock())
+    assert mw._runs[("thread-1", _UNKNOWN_RUN)].last_failure_key is None
+    result = await _wrap(mw, _request(), _failing())
+
+    assert str(reused.content).endswith(LOOP_GUARD_REUSED_NOTE)
+    # Without the reset this would be the threshold-th consecutive failure.
+    assert "loop_guard_warned" not in result.additional_kwargs
+
+
+async def test_a_workspace_read_under_an_alias_still_runs_again(reads_only: AsyncMock) -> None:
+    """The model may name query_json as query-json; the canonical tool decides, not the alias."""
+    proxied = {"tool_name": "query-json", "data": {"path": "out.json"}}
+    record = WorkRecord(
+        request_id="request-1",
+        call={"name": "execute", "args": proxied, "id": "early", "type": "tool_call"},
+        result="old contents",
+    )
+    state = {
+        "messages": [HumanMessage(content="check the file", id="request-1")],
+        "work_log": [record],
+    }
+    request = ToolCallRequest(
+        tool_call={"name": "execute", "args": proxied, "id": "again"},
+        tool=_tool_named("execute"),
+        state=state,
+        runtime=_runtime({"configurable": {"thread_id": "thread-1", "user_id": "user-9"}}),
+    )
+    handler = AsyncMock(side_effect=_succeeding("current contents", name="execute"))
+    resolved = ResolvedTool("query_json", _tool_named("query_json"), False)
+    with patch("app.agents.middleware.loop_guard.resolve_tool", AsyncMock(return_value=resolved)):
+        result = await _wrap(LoopGuardMiddleware(), request, handler)
+
+    handler.assert_awaited_once()
+    assert result.content == "current contents"
+    reads_only.assert_not_awaited()

@@ -1,0 +1,99 @@
+---
+title: "Using harijiPA on iMessage"
+sidebarTitle: "On iMessage"
+description: "Text harijiPA from the Messages app already on your iPhone, no new app to install"
+icon: "/images/icons/imessage.webp"
+---
+
+import { Chat } from "/snippets/chat-bubbles.jsx";
+
+Text harijiPA from the Messages app on your iPhone, iPad, or Mac.
+
+<Note>
+  iMessage is a **Pro** feature. Every other harijiPA bot is available on the free plan.
+</Note>
+
+## Getting started
+
+There is no public number. Each account gets its own harijiPA line when you register.
+
+<Steps>
+  <Step title="Register your phone number">
+    Open [Settings → Linked Accounts](https://heygaia.io/settings/linked-accounts), choose **iMessage**, and enter your phone number in E.164 format (for example `+14155550123`).
+
+    harijiPA shows you the number to text. It is specific to your account, so copy it from that screen.
+  </Step>
+
+  <Step title="Text /auth to your harijiPA number">
+    Open Messages, start a **new conversation** with the number harijiPA gave you, and send:
+
+    ```
+    /auth
+    ```
+
+    You'll get a link back. Tap it, sign in, and your account is connected.
+
+    <Chat
+      messages={[
+        { from: "user", text: "/auth" },
+        { from: "gaia", text: "You're connected! Your iMessage account is now linked to harijiPA." },
+      ]}
+    />
+  </Step>
+
+  <Step title="Just type">
+    Every message after that goes straight to harijiPA. No command prefix, no mention.
+
+    <Chat
+      messages={[
+        { from: "user", text: "What's on my calendar this week?" },
+        { from: "user", text: "Draft a reply to the last email from Sam" },
+      ]}
+    />
+  </Step>
+</Steps>
+
+## Send from your phone number, not your Apple ID
+
+harijiPA only accepts messages sent from a **phone number**. An Apple ID email gets an automated bounce.
+
+To fix it, go to **Settings → Messages → Send & Receive** and set *Start new conversations from* to your phone number. Then start a **new** conversation. Old threads keep their old address.
+
+## What you can do
+
+Talk in plain language, or use the same commands as the other bots. See [Bot Commands](/bots/commands). You can also send photos and documents.
+
+## What's different on iMessage
+
+| | Behavior |
+|---|---|
+| Plan | Pro only |
+| Where it works | Direct messages only, group chats are ignored |
+| Formatting | Plain text, no bold, links, or markdown rendering |
+| Responses | Sent as one complete message once harijiPA finishes, no live typing |
+| Attachments | Photos and documents supported |
+| Voice notes | Not supported yet, harijiPA will tell you if you send one |
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="I texted the number and got an automated bounce">
+    Your message was sent from your Apple ID email rather than your phone number. Change it under **Settings → Messages → Send & Receive** and start a new conversation, as described above.
+  </Accordion>
+
+  <Accordion title="I get an upgrade prompt instead of a reply">
+    iMessage is Pro-only, and the plan is re-checked on every message. If your subscription lapsed, the bot stops replying until it's active again.
+  </Accordion>
+
+  <Accordion title="harijiPA asks me to link my account again">
+    Your link was removed, or you're texting from a different number than the one you registered. Re-register the number you're actually texting from in [Settings → Linked Accounts](https://heygaia.io/settings/linked-accounts).
+  </Accordion>
+
+  <Accordion title="Nothing happens in a group chat">
+    Expected. harijiPA only responds in direct messages, group conversations are ignored by design.
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  Want to run your own iMessage bot instead? See [iMessage Bot Development](/bots/imessage).
+</Note>

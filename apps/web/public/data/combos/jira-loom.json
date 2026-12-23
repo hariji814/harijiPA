@@ -1,0 +1,73 @@
+{
+  "slug": "jira-loom",
+  "toolA": "Jira",
+  "toolASlug": "jira",
+  "toolB": "Loom",
+  "toolBSlug": "loom",
+  "tagline": "Attach Loom video context to Jira tickets for faster issue resolution",
+  "metaTitle": "Jira + Loom Integration: Loom Bug Reports to Jira Tickets",
+  "metaDescription": "Turn Loom bug recordings into Jira tickets and attach requirement walkthroughs to stories. harijiPA keeps video on tickets. See the setup steps.",
+  "keywords": [
+    "Jira Loom integration",
+    "Jira Loom automation",
+    "video bug reports Jira",
+    "Loom to Jira tickets",
+    "async engineering updates Jira",
+    "sprint demo recording Jira"
+  ],
+  "intro": "Tickets that describe complex bugs or nuanced requirements in text alone often lead to back-and-forth clarification threads that slow down resolution. A brief Loom recording demonstrating a bug or walking through a feature requirement communicates in seconds what paragraphs of text struggle to convey — but connecting that recording to the right Jira ticket requires manual effort.\n\nharijiPA automates the link between the two. Bug recordings create tickets with the video embedded. Recordings referencing an issue ID are automatically attached to that ticket as a comment. Sprint demo recordings are attached to the completed issues they cover, creating a permanent video audit trail of delivered features.\n\nFor enterprise teams managing complex backlogs where issue clarity directly affects resolution speed, video context reduces the clarification cycle dramatically and keeps async collaboration productive.",
+  "useCases": [
+    {
+      "title": "Bug recording to Jira ticket",
+      "description": "When a tester records a Loom demonstrating a bug, harijiPA creates a bug ticket with the video embedded as the issue description, complete with steps to reproduce extracted from the transcript."
+    },
+    {
+      "title": "Requirement walkthrough attached to stories",
+      "description": "Product managers record walkthroughs of new feature requirements and harijiPA attaches them to the corresponding stories so engineers have rich context without a synchronous meeting."
+    },
+    {
+      "title": "Sprint demo recordings on completed issues",
+      "description": "After a sprint review, harijiPA attaches the demo recording to each issue demonstrated, creating a permanent video record of what was delivered that stakeholders can review asynchronously."
+    },
+    {
+      "title": "Design change walkthroughs on in-progress tickets",
+      "description": "When a designer records a video showing a design change on an in-progress ticket, harijiPA attaches it to the ticket and flags the assignee to review before continuing implementation."
+    },
+    {
+      "title": "Incident post-mortems with video evidence",
+      "description": "During incident response, engineers record walkthroughs of the issue and remediation steps. harijiPA attaches these recordings to the incident ticket as a post-mortem reference."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Jira and Loom to harijiPA",
+      "description": "Authenticate your Jira instance and your workspace in harijiPA's settings. harijiPA uses Loom's API to monitor new recordings and access video transcripts."
+    },
+    {
+      "step": "Define video-to-ticket linking conventions",
+      "description": "Tell harijiPA how to match recordings to tickets, by issue ID in the video title, by folder, or by transcript content analysis. Set trigger phrases for auto-creating new tickets."
+    },
+    {
+      "step": "harijiPA attaches videos and creates tickets automatically",
+      "description": "When a new recording matches your rules, harijiPA attaches it to the correct ticket or creates a new one, notifying the relevant team member with a link to both the video and the ticket."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA create a Jira ticket from a Loom recording without a pre-existing issue?",
+      "answer": "Yes. If a video title includes a trigger phrase like 'Bug:' or 'Issue:', harijiPA creates a new ticket using the video title as the issue summary and embeds the link in the description."
+    },
+    {
+      "question": "Does harijiPA use the transcript to populate ticket fields?",
+      "answer": "Yes. harijiPA processes the transcript to extract a description, steps to reproduce, and acceptance criteria, using this content to populate the ticket's Description and Comments fields."
+    },
+    {
+      "question": "Does a viewer need an account to open attached videos?",
+      "answer": "Not necessarily. Recordings shared via a public or workspace link can be viewed by anyone with the link. harijiPA attaches videos using their shared link so ticket viewers can watch them without a login if the video is set to shared-link access."
+    },
+    {
+      "question": "Can harijiPA attach videos to sub-tasks?",
+      "answer": "Yes. harijiPA can attach links to stories, epics, tasks, sub-tasks, and bugs. This is particularly useful for QA recordings that correspond to specific acceptance criteria tracked as sub-tasks."
+    }
+  ]
+}

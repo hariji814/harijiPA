@@ -1,0 +1,70 @@
+{
+  "slug": "linear-stripe",
+  "toolA": "Linear",
+  "toolASlug": "linear",
+  "toolB": "Stripe",
+  "toolBSlug": "stripe",
+  "tagline": "Link payment bugs to Linear and prioritize issues by revenue impact",
+  "metaTitle": "Linear + Stripe Integration: Payment Failures to Linear Bugs",
+  "metaDescription": "Open Linear issues when Stripe payment failures spike and add revenue impact to bugs. harijiPA helps you rank fixes. See the setup steps.",
+  "keywords": [
+    "Linear Stripe integration",
+    "Linear Stripe automation",
+    "payment bug Linear issue",
+    "revenue impact engineering prioritization",
+    "connect Linear and Stripe",
+    "Stripe error Linear workflow",
+    "payment failure issue tracking"
+  ],
+  "intro": "Payment failures and billing edge cases discovered in Stripe often lack a clear path to the engineering team. A spike in failed charges that surfaces in the dashboard requires someone to notice it, decide it is an engineering problem, find the right Linear team, and create an issue with enough context to act on. That chain of manual steps means payment issues sit unresolved longer than they should.\n\nharijiPA connects Stripe to Linear so payment-related engineering issues are created automatically with full financial context. When a spike in payment failures, a webhook error, or a subscription lifecycle issue is detected, harijiPA creates an issue with the event data, affected customer count, and estimated revenue impact so engineers can prioritize it accurately.\n\nThis integration is most valuable for SaaS companies where payment reliability is directly tied to revenue and where engineering prioritization should reflect the business impact of technical issues.",
+  "useCases": [
+    {
+      "title": "Create Linear issues from Stripe payment failure spikes",
+      "description": "When the failure rate for a given payment method or error code exceeds a configurable threshold, harijiPA creates a high-priority issue with the error breakdown, affected customer count, and estimated revenue at risk."
+    },
+    {
+      "title": "Link Stripe webhook failures to bugs",
+      "description": "When repeated webhook delivery failures to your endpoint are reported, harijiPA creates a bug with the failing event types, response codes, and a timeline of failures so engineering can diagnose and resolve the integration issue quickly."
+    },
+    {
+      "title": "Attach revenue impact to existing payment issues",
+      "description": "For issues already tagged with a payment label, harijiPA queries Stripe for related error events and attaches an estimated revenue impact figure derived from the affected customers' MRR so product teams can prioritize by business value."
+    },
+    {
+      "title": "Alert engineering when disputes spike",
+      "description": "When dispute volume exceeds a weekly threshold, harijiPA creates an investigation issue with a breakdown of the dispute reasons and amounts so the engineering team can identify whether a code change caused the increase."
+    },
+    {
+      "title": "Close issues when payment errors resolve",
+      "description": "When a payment error pattern that triggered an issue returns to baseline, harijiPA adds a resolution comment to it and moves it to Done automatically so resolved payment issues do not linger in the backlog."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Stripe and Linear to harijiPA",
+      "description": "Authorize harijiPA with your Stripe account and Linear workspace. Configure the event types and error thresholds that should trigger issue creation."
+    },
+    {
+      "step": "Set revenue impact thresholds and routing rules",
+      "description": "Define the minimum failure rate or revenue impact that warrants an issue, which team should receive payment issues, and how customer data should be summarized in issue descriptions."
+    },
+    {
+      "step": "Payment issues surface with business context",
+      "description": "harijiPA monitors payment events and creates issues automatically when thresholds are crossed. Engineers see the financial impact of payment bugs in their issue tracker and can prioritize accordingly."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Does harijiPA include customer PII from Stripe in Linear issues?",
+      "answer": "No. harijiPA is configured to exclude personally identifiable information by default. Issues receive aggregate statistics — affected customer count, total revenue at risk, error code distribution — without individual customer names, emails, or payment details."
+    },
+    {
+      "question": "Can harijiPA distinguish between transient errors and persistent bugs?",
+      "answer": "Yes. harijiPA applies a configurable time-window filter so single transient errors do not create issues. An issue is created only when error rates persist above your threshold across a defined window — for example, a 5% failure rate sustained for 10 minutes."
+    },
+    {
+      "question": "What events does harijiPA monitor beyond payment failures?",
+      "answer": "harijiPA can monitor any webhook event, including subscription lifecycle events, dispute creation, payout failures, and refund spikes. You configure which event types are relevant for your engineering team during setup."
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "slug": "students",
+  "title": "AI Assistant for Students",
+  "role": "Students",
+  "metaTitle": "AI Assistant for Students: Deadlines, Research, Study Plans",
+  "metaDescription": "Never miss an assignment again. harijiPA tracks your deadlines, organizes research notes in Notion and Docs, and blocks study time on your calendar.",
+  "keywords": [
+    "AI assistant for students",
+    "student productivity tool",
+    "academic task management AI",
+    "study planner AI",
+    "assignment tracker automation",
+    "homework AI",
+    "college productivity tool",
+    "AI for university students",
+    "student research AI tool",
+    "deadline tracker for students",
+    "best AI for students",
+    "AI study scheduler",
+    "college assignment management AI",
+    "student workflow automation",
+    "AI for academic productivity"
+  ],
+  "intro": "Students juggle coursework, research, extracurriculars, and social commitments with limited time and cognitive bandwidth. Studies from the National Survey of Student Engagement show that effective time management is the single strongest predictor of academic success. harijiPA helps students organize their academic lives by managing assignments, scheduling study sessions, tracking deadlines, and surfacing relevant research, acting as a personal academic assistant that keeps everything on track.",
+  "painPoints": [
+    "Assignment deadlines scatter across syllabi, emails, and learning management systems",
+    "Research material accumulates without organization, making paper writing inefficient",
+    "Study schedule planning is reactive rather than proactive, leading to last-minute cramming"
+  ],
+  "howGaiaHelps": [
+    {
+      "title": "Deadline Tracking & Reminders",
+      "description": "harijiPA monitors your Gmail for assignment notifications, creates tasks in Todoist with deadlines, and sends proactive reminders with enough lead time for quality work."
+    },
+    {
+      "title": "Research Organization",
+      "description": "harijiPA uses Perplexity integration for research queries, organizes findings in Notion or Google Docs, and helps you build structured outlines for papers and projects."
+    },
+    {
+      "title": "Smart Study Scheduling",
+      "description": "harijiPA analyzes your Google Calendar for free blocks, schedules focused study sessions around your classes and commitments, and adjusts when deadlines shift."
+    }
+  ],
+  "relevantIntegrations": [
+    "gmail",
+    "googlecalendar",
+    "todoist",
+    "notion",
+    "googledocs",
+    "googlesheets",
+    "perplexity",
+    "slack",
+    "googletasks"
+  ],
+  "faqs": [
+    {
+      "question": "Is there a free way for students to use harijiPA?",
+      "answer": "Hosted harijiPA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. Students can self-host harijiPA free for personal or commercial use (plus their own model API costs), which also gives complete control over their data."
+    },
+    {
+      "question": "Can harijiPA help with research papers?",
+      "answer": "harijiPA integrates with Perplexity for AI-powered research, organizes findings in Notion or Google Docs, and helps structure your work. It manages the logistics of research so you can focus on analysis and writing."
+    }
+  ],
+  "relatedComparisons": [
+    "notion",
+    "todoist",
+    "google-calendar"
+  ]
+}

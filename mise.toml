@@ -1,0 +1,793 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# GAIA Monorepo - Root mise.toml
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# mise manages tools (node, python, nx) and task execution
+# nx manages build caching and project graph
+#
+# Quick Start:
+#   mise bootstrap    # First-time setup: packages, Docker, toolchain, all apps
+#   mise dev          # Start API + web
+#   mise tasks        # List all available tasks
+#
+# Documentation: https://docs.heygaia.io/developers/commands
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# MONOREPO CONFIGURATION
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Monorepo mode allows accessing sub-project tasks from root using // syntax:
+#
+#   mise //apps/api:lint           # Run api lint
+#   mise //apps/api:dev            # Run api dev (no docker)
+#   mise //apps/desktop:dist:mac   # Build macOS desktop app
+#   mise //apps/bots/discord:dev   # Run discord bot
+#   mise //...:lint                # Run lint in ALL config_roots
+#
+# From within a sub-project, tasks work without // syntax:
+#   cd apps/api && mise lint       # Same as: mise //apps/api:lint
+#   cd apps/desktop && mise dist:mac
+#
+# Root tasks (defined below) handle orchestration and docker setup:
+#   mise dev          # docker + api + web (orchestrated)
+#   mise dev:api      # docker + api (orchestrated)
+#   mise lint         # lint all projects (orchestrated)
+#
+# When to use each:
+#   - Root tasks (mise dev, mise lint) = orchestration + docker
+#   - Monorepo tasks (mise //apps/api:dev) = direct app commands
+#   - Local tasks (cd apps/api && mise dev) = when working in one app
+#
+
+[monorepo]
+config_roots = [
+    "apps/api",
+    "apps/web",
+    "apps/desktop",
+    "apps/mobile",
+    "docs",
+    "apps/voice-agent",
+    "apps/bots/*",
+]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOOLS & ENVIRONMENT
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tools]
+# Python and Node come from .python-version / .node-version (see [settings]);
+# Rust has no idiomatic file, so it is declared here and mirrored in the image.
+rust = "1.99.1"
+uv = "0.12.23"  # same as .github/actions/setup-uv and the Dockerfiles; tools/lints/check_tool_pins.py holds them together
+prek = "0.2.23"
+"npm:nx" = "22.7.7"  # matches package.json's nx; a newer CLI than the workspace breaks task resolution
+"npm:mintlify" = "4.2.988"
+# apps/mobile tasks shell out to `eas`; a floating global CLI changes build output.
+"npm:eas-cli" = "25.3.0"
+# worktrunk (`wt`) — parallel-worktree workflow. Pinned so every clone gets the same CLI.
+"github:max-sixty/worktrunk" = "0.68.0"
+# ratchet — typechecks CLAUDE.md / AGENTS.md / SKILL.md (CI: lint-node `guidance-lint`).
+# Pinned so `mise install` and the workflow's RATCHET_VERSION are the same binary;
+# bump .github/workflows/ci.yml in the same commit.
+"github:itsthecsguy/ratchet" = "0.1.4"
+# The proxy the browser stack runs in front of the API: the Caddy self-host ships
+# (docker-compose.selfhost.yml) and CI installs (scripts/ci/browser.sh locate).
+caddy = "2.10.2"
+
+[env]
+_.python.venv = { path = ".venv", create = true }
+# This worktree's ports, database, Redis and vhost, written by `mise run wt:env`. mise
+# skips it when absent; scripts/dev/require-worktree-env.sh makes a linked worktree's
+# dev stack refuse to boot without it.
+_.file = ".env.worktree"
+# The dev auth bypass user every dev/e2e tool defaults to — the one source of
+# truth (mise seed, mise dev --agent/--sim, web e2e, playbook drive, agent bench).
+# Dev shares the production Resend account, so it must be a Resend test address
+# that accepts mail: a fake domain hard-bounces and costs sender reputation.
+# Override per shell with DEV_USER=<email>.
+DEV_USER = "{{ get_env(name='DEV_USER', default='delivered+dev@resend.dev') }}"
+
+[settings]
+experimental = true
+# Node's version lives in .node-version and nowhere else — mise and
+# actions/setup-node both read that one file. Enabling idiomatic version files
+# is what lets mise honour it; without this setting mise ignores .node-version and
+# silently falls back to the global default, which is the drift this prevents.
+idiomatic_version_file_enable_tools = ["node", "python"]
+# a setting, not [env]: [env] is exported to commands, never read as mise config, so node installed without pnpm
+node.corepack = true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SETUP & INSTALLATION
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks."setup:env"]
+description = "Create missing environment files for all apps from their examples (never overwrites)"
+run = '''
+echo "Checking environment files..."
+
+# API (Auto-copy; the template carries no secrets — fill in keys or use Infisical)
+if [ ! -f "apps/api/.env" ]; then
+    echo "Creating apps/api/.env from example (add your keys, or use Infisical)"
+    cp apps/api/.env.example apps/api/.env
+fi
+
+# Web (Auto-copy)
+if [ ! -f "apps/web/.env" ] && [ -f "apps/web/.env.example" ]; then
+    echo "Creating apps/web/.env from example (no secrets)"
+    cp apps/web/.env.example apps/web/.env
+fi
+
+# Mobile (Auto-copy)
+if [ ! -f "apps/mobile/.env" ] && [ -f "apps/mobile/.env.example" ]; then
+    echo "Creating apps/mobile/.env from example (no secrets)"
+    cp apps/mobile/.env.example apps/mobile/.env
+fi
+
+echo "Environment files ready"
+'''
+
+[tasks."setup:mobile"]
+description = "Install mobile dependencies (Expo)"
+dir = "apps/mobile"
+run = "pnpm install"
+
+[tasks."setup:desktop"]
+description = "Install desktop dependencies (Electron)"
+dir = "apps/desktop"
+run = "pnpm install"
+
+[tasks."setup:voice-agent"]
+description = "Install voice agent dependencies + download models"
+dir = "apps/voice-agent"
+run = "uv sync && uv run python -m src download-files"
+
+[tasks."setup:deps"]
+description = "Install all project dependencies"
+run = '''
+echo "Installing all dependencies..."
+pnpm install
+echo "Installing API dependencies..."
+(cd apps/api && uv sync --group backend --group dev)
+echo "Installing voice-agent dependencies..."
+(cd apps/voice-agent && uv sync)
+echo "All dependencies installed"
+'''
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CONTRIBUTOR MACHINE SETUP (`mise bootstrap`)
+# ─────────────────────────────────────────────────────────────────────────────
+# From a fresh clone to a machine that runs `mise dev`, in one command:
+#   1. [bootstrap.packages]: git and curl.
+#   2. The post-packages hook: Docker, installed the way `gaia up` installs it
+#      (Docker's get.docker.com script on Linux, never the distro's older
+#      docker.io); on macOS it asks for OrbStack or Docker Desktop.
+#   3. The [tools] toolchain.
+#   4. [tasks.bootstrap]: env files, JS + Python deps, voice models, databases.
+# `mise run bootstrap` runs step 4 alone; `gaia init` and `gaia setup` call it
+# after checking the prerequisites themselves.
+#
+# Self-hosters never use this: they install with
+# `curl -fsSL https://heygaia.io/install.sh | sh`, which needs no checkout and no mise.
+[bootstrap.packages]
+"apt:git" = "latest"
+"apt:curl" = "latest"
+"brew:git" = { os = "macos" }
+"brew:curl" = { os = "macos" }
+
+[bootstrap.hooks.post-packages]
+run = """
+set -eu
+command -v docker >/dev/null 2>&1 && exit 0
+if [ "$(uname -s)" != "Linux" ]; then
+  echo "Docker isn't installed. Install OrbStack (https://orbstack.dev) or Docker Desktop, open it, then run 'mise bootstrap' again." >&2
+  exit 1
+fi
+# Docker's script installs docker-ce with the Compose plugin and starts the daemon.
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER"
+"""
+
+[tasks.bootstrap]
+description = "Contributor setup: env files, JS + Python deps, voice models, then the databases (`mise bootstrap` sets up the machine first)"
+depends = ["setup:env", "setup:deps", "setup:voice-agent"]
+run = '''
+set -eu
+echo "Starting Docker services..."
+if docker info >/dev/null 2>&1; then
+  nx run docker:docker:up
+elif command -v sg >/dev/null 2>&1 && id -nG "$USER" | grep -qw docker; then
+  # Just added to the docker group, which only a new login carries: enter it for this one command.
+  sg docker -c "nx run docker:docker:up"
+  echo "Log out and back in so every new shell can reach Docker."
+else
+  echo "Docker isn't answering. Start it (OrbStack, Docker Desktop or 'sudo systemctl start docker'), then run 'mise run bootstrap'." >&2
+  exit 1
+fi
+echo ""
+echo "Setup complete! Run 'mise dev' to start development servers."
+'''
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WORKTREE PORT ALLOCATION
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks."wt:env"]
+description = "Give this worktree its own ports, Mongo database, Redis and RabbitMQ vhost → .env.worktree (main checkout = the shared defaults, 8000/3000). Slots are collision-free across every worktree of the repo. mise loads the file for every task."
+run = "uv run --no-project python scripts/dev/wt_env.py"
+
+[tasks.seed]
+description = "Mint + seed the dev bypass user with GAIA Pro against a running API, so chat is not paywalled (override with DEV_USER=email, SEED_TODOS, SEED_CONVERSATIONS, SEED_POSTMARKS; SEED_PRO=false with a new DEV_USER for a free user; it never removes Pro from an existing one)"
+run = '''
+set -eu
+: "${SEED_TODOS:=5}"
+: "${SEED_CONVERSATIONS:=2}"
+: "${SEED_POSTMARKS:=12}"
+: "${SEED_PRO:=true}"
+base="http://localhost:${API_PORT:-8000}/api/v1/dev"
+curl -sfS -X POST "$base/users" -H 'content-type: application/json' \
+  -d "{\"email\": \"$DEV_USER\"}" > /dev/null
+curl -sfS -X POST "$base/seed" -H 'content-type: application/json' \
+  -d "{\"email\": \"$DEV_USER\", \"todos\": $SEED_TODOS, \"conversations\": $SEED_CONVERSATIONS, \"postmarks\": $SEED_POSTMARKS, \"pro\": $SEED_PRO}"
+echo ""
+echo "seeded $DEV_USER (boot with \`mise dev --agent\` or \`mise dev --sim\` — pass DEV_USER=$DEV_USER to bypass-auth as this user)"
+'''
+
+[tasks."web:visual"]
+description = "Screenshot-diff the key marketing pages on the built Cloudflare worker against a baseline, pixel for pixel. Build first (`pnpm --filter ./apps/web cf:build`); on the base branch's build run `mise web:visual --update` to capture the baseline into apps/web/e2e/visual/.baseline/, then rebuild on your branch and run `mise web:visual`."
+usage = 'flag "--update" help="Capture the baseline instead of comparing against it"'
+run = """
+if [ "${usage_update:-}" = "true" ]; then
+  bash scripts/ci/smoke-worker.sh visual update
+else
+  bash scripts/ci/smoke-worker.sh visual
+fi
+"""
+
+[tasks."web:primitive-parity"]
+description = "Compare every HeroUI primitive GAIA renders (the dev-only /dev/primitive-parity fixture) against v2's computed styles in apps/web/e2e/primitive-parity/v2-snapshot.json: borders, outline, shadow, corners, insets, size, type, colour, opacity, fades and tooltip delay, at rest, hover, keyboard focus, pressed and open. Starts `next dev` unless PARITY_BASE_URL points at a server already running the fixture; intended differences go in approved.json with a reason. Run it after any HeroUI bump or gaia.css change."
+dir = "apps/web"
+run = "pnpm exec playwright test -c playwright.parity.config.ts"
+
+[tasks."web:visual:review"]
+description = "Whole-app before/after visual review: seed one local API, production-build and screenshot every app route and UI state at <base> and at [head] (default HEAD), then write review.html with each diff. Run it before merging a UI-heavy change. Wraps the review harness in tools/heroui-migration/review/ (run.sh before/after over stack.sh); refs must exist in GIT_SOURCE (default: this checkout)"
+usage = '''
+arg "<base>" help="The ref to capture as the before side (e.g. origin/master)"
+arg "[head]" default="HEAD" help="The ref to capture as the after side"
+'''
+run = '''
+set -eu
+harness=tools/heroui-migration/review
+for entry in run.sh stack.sh; do
+  if [ ! -f "$harness/$entry" ]; then
+    echo "web:visual:review: $harness/$entry is missing; this checkout predates the review harness." >&2
+    exit 1
+  fi
+done
+export GIT_SOURCE="${GIT_SOURCE:-$PWD}"
+base=$(git -C "$GIT_SOURCE" rev-parse --verify "${usage_base}^{commit}")
+head=$(git -C "$GIT_SOURCE" rev-parse --verify "${usage_head}^{commit}")
+bash "$harness/run.sh" before "$base"
+bash "$harness/run.sh" after "$head"
+'''
+
+[tasks."e2e:web"]
+description = "Run web Playwright e2e against a running dev stack. Start `mise dev --sim` (or `mise dev --agent` for a real LLM) in another terminal first — both boot with the dev auth bypass on. Set E2E_SIM=1 to include the scripted-chat spec. Honors WEB_PORT/API_PORT from .env.worktree."
+run = "pnpm nx run web:e2e"
+
+[tasks."e2e:web:screen"]
+description = "Run the screen-over-time Playwright flows: scripted chats whose rendered items are recorded at every DOM change and must never reorder, vanish or double, and must match after a reload. Needs a running sim stack (`mise dev --sim`) (its API runs the approval-expiry sweep). One worker: the flows share the dev user and flip its approval preferences."
+run = "pnpm nx run web:e2e-screen"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DEVELOPMENT COMMANDS
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks.dev]
+description = "Run API + web natively + infra in Docker. API runs on host (hot reload, port 8000). Default is the REAL WorkOS login flow. Add --agent for zero-login agent driving (dev auth bypass, real LLM) or --sim for the sim stack (bypass + scripted LLM stub, detached; `mise run sim:status` / `sim:down`). Both fail loudly under ENV=production. JuiceFS-dependent paths (workspace v2, sandbox file ops, artifact streaming) raise JuiceFSUnavailable on this native path — use `mise dev:vm` for those."
+usage = '''
+flag "--agent" help="Dev auth bypass ON — every request authenticates as DEV_USER (mise.toml [env]), no WorkOS login. Real LLM."
+flag "--sim" help="The sim stack: stub, API and web with the dev auth bypass and the scripted LLM (tools/llm-stub), detached, each with its own log under .sim-stack/. Returns once /health/ready answers and DEV_USER is minted with Pro. Replies come from [[tool:...]]/[[say:...]] directives."
+'''
+run = '''
+set -eu
+
+if [ "${usage_sim:-}" = "true" ]; then
+  exec bash scripts/dev/sim-stack.sh up
+fi
+
+bash scripts/dev/require-worktree-env.sh
+# --agent enables the dev auth bypass, which must never run in production. Guard with
+# an explicit `if` so set -e reliably aborts (an `&&` one-liner does not).
+if [ "${usage_agent:-}" = "true" ]; then
+  bash scripts/dev/assert-not-prod.sh "the dev auth bypass"
+  export DEV_AUTH_BYPASS_EMAIL="$DEV_USER"
+fi
+
+# A taken port half-boots the stack (uvicorn exits, nx keeps web pointed at a
+# stale server); refuse instead.
+bash scripts/dev/check-ports.sh API="${API_PORT:-8000}" WEB="${WEB_PORT:-3000}"
+
+nx run docker:docker:up
+nx run-many -t dev --projects=api,web --parallel=2
+'''
+
+[tasks."sim:status"]
+description = "Show the sim stack `mise dev --sim` started in this worktree: each process, pid, port and log path"
+run = "bash scripts/dev/sim-stack.sh status"
+
+[tasks."sim:down"]
+description = "Stop the sim stack this worktree started (only its own recorded process trees) and its private Redis. --purge also drops this worktree's Mongo database"
+usage = 'flag "--purge" help="Also drop the Mongo database of this worktree"'
+run = '''
+if [ "${usage_purge:-}" = "true" ]; then
+  bash scripts/dev/sim-stack.sh down --purge
+else
+  bash scripts/dev/sim-stack.sh down
+fi
+'''
+
+[tasks."sim:logs"]
+description = "List the sim stack's per-process logs, or print the last 100 lines of one: `mise run sim:logs api` (stub, api, web)"
+run = "bash scripts/dev/sim-stack.sh logs"
+
+[tasks.infisical]
+description = "Team members: run ANY mise task with secrets injected from Infisical — `mise infisical dev`, `mise infisical dev:full`, `mise infisical -- dev --agent` (use `--` before task flags so mise passes them through). One-time setup: `brew install infisical/get-cli/infisical && infisical login`. What this shell and .env.worktree already set wins over Infisical, so a worktree keeps its own ports, database and Redis. Self-hosters/contributors: run tasks directly with plain .env files instead."
+run = "bash scripts/dev/infisical-run.sh mise run"
+
+[tasks."dev:api"]
+description = "Run ONLY API server natively + infra in Docker. Same JuiceFS caveat as `mise dev` — see `mise dev:vm` for the dockered-API variant."
+run = "nx run docker:docker:up && nx dev api"
+
+[tasks."dev:vm"]
+description = "Run the API in a container (hot reload via the mounted apps/api/app dir + JuiceFS FUSE mount) + web natively. Use this when working on workspace v2, file uploads, artifact streaming, or sandbox file ops. The container is required because JuiceFS mounts via FUSE, which a native macOS/Windows process cannot provide. Default is the REAL WorkOS login flow; add --agent (dev auth bypass, real LLM) or --sim (bypass + scripted LLM stub) for zero-login agent driving. Both fail loudly under ENV=production. Also starts voice-agent-worker as a side effect of the `backend` profile."
+env = { COMPOSE_PROFILES = "backend" }
+usage = '''
+flag "--agent" help="Dev auth bypass ON — every request authenticates as DEV_USER (mise.toml [env]), no WorkOS login. Real LLM."
+flag "--sim" help="Dev auth bypass ON + scripted LLM stub (tools/llm-stub) reached from the container via host.docker.internal. Deterministic, no OpenRouter cost."
+'''
+run = '''
+set -eu
+
+# --agent and --sim both enable the dev auth bypass; --sim additionally routes the
+# dockered API at the host stub. Neither may run in production — guard with an
+# explicit `if` so set -e reliably aborts (an `&&` one-liner does not).
+bypass=""
+[ "${usage_agent:-}" = "true" ] && bypass=1
+[ "${usage_sim:-}" = "true" ] && bypass=1
+if [ -n "$bypass" ]; then
+  bash scripts/dev/assert-not-prod.sh "the dev auth bypass / sim mode"
+  # Bypass reaches the dockered API via compose interpolation of this var (see
+  # infra/docker/docker-compose.yml gaia-backend env) — apps/api/.env has it off.
+  export DEV_AUTH_BYPASS_EMAIL="$DEV_USER"
+fi
+
+if [ "${usage_sim:-}" = "true" ]; then
+  # The stub runs on the host; the container reaches it via host.docker.internal,
+  # so the stub must bind 0.0.0.0 (loopback is unreachable from the container).
+  # The sim override injects GAIA_SIM_MODE + the host.docker.internal base URL.
+  export LLM_STUB_PORT="${LLM_STUB_PORT:-9797}"
+  LLM_STUB_HOST=0.0.0.0 uv run tools/llm-stub/server.py &
+  stub_pid=$!
+  trap 'kill "$stub_pid" 2>/dev/null || true' EXIT INT TERM
+  ( cd infra/docker && docker compose $(test -f .env && echo '--env-file .env') \
+      -f docker-compose.yml -f docker-compose.sim.yml --profile backend up -d )
+else
+  nx run docker:docker:up
+fi
+
+nx dev web
+'''
+
+[tasks."dev:web"]
+description = "Run ONLY web (starts Docker automatically)"
+run = "nx run docker:docker:up && nx dev web"
+
+[tasks."dev:mobile"]
+description = "Run Mobile App + API (starts Docker automatically)"
+run = "nx run docker:docker:up && nx run-many -t dev --projects=api,mobile --parallel=2"
+
+[tasks."dev:bots"]
+description = "Run ALL bots (Discord, Telegram, Slack, WhatsApp) in parallel"
+run = "nx run-many -t dev --projects=bot-discord,bot-telegram,bot-slack,bot-whatsapp,bot-imessage --parallel=5"
+
+[tasks."dev:full"]
+description = "Run API + web + voice agent + all bots in parallel"
+run = "nx run docker:docker:up && nx run-many -t dev --projects=api,web,voice-agent,bot-discord,bot-telegram,bot-slack,bot-whatsapp,bot-imessage --parallel=9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BUILD COMMANDS
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks.build]
+description = "Build all apps"
+run = "nx run-many -t build"
+
+[tasks."build:affected"]
+description = "Build only affected projects"
+run = "nx affected -t build"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TEST COMMANDS
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks.test]
+description = "Run every Nx project's tests (TS and the full API pytest suite with xdist workers): heavy, prefer mise test:one locally"
+run = "nx run-many -t test --parallel=3"
+
+[tasks."test:affected"]
+description = "Test only affected projects"
+run = "nx affected -t test --parallel=3"
+
+[tasks."api:types"]
+description = "Export apps/api/openapi.json and regenerate the TypeScript API types in libs/shared/ts/src/api/generated (CI fails when either drifts)"
+run = "node scripts/ci/checks.mjs api-schema --write"
+
+[tasks."analytics:e2e"]
+description = "Boot the API in sim mode sending to the gaia-test PostHog project, drive every analytics journey (onboarding, paywall, signed payment webhook, web chat, workflow, briefing schedule, artifact, link share, bot via gaia-sim) on the scripted LLM stub with no real model, then assert each event arrived exactly once, on the user's Mongo id, with catalog-valid properties, attribution and session. Needs POSTHOG_E2E_PROJECT_TOKEN and POSTHOG_E2E_PERSONAL_API_KEY; team members run it as `mise infisical analytics:e2e`"
+usage = '''
+flag "--no-assert" help="Drive the journeys without a personal API key and assert nothing (exits 2)"
+'''
+run = '''
+set -eu
+: "${POSTHOG_E2E_PROJECT_TOKEN:?export the gaia-test project token as POSTHOG_E2E_PROJECT_TOKEN}"
+bash scripts/dev/assert-not-prod.sh "the analytics e2e (dev auth bypass + sim mode)"
+
+# Every process the sim stack starts sends to gaia-test, whatever project the environment names.
+export POSTHOG_PROJECT_TOKEN="$POSTHOG_E2E_PROJECT_TOKEN"
+export POSTHOG_HOST="https://us.i.posthog.com"
+export DEV_USER="delivered+analytics-e2e@resend.dev"
+export ANALYTICS_MONGO_URI="${ANALYTICS_MONGO_URI:-mongodb://localhost:27017}"
+api="http://localhost:${API_PORT:-8000}"
+
+# No web, and no seed: the paywall journey needs the user free, and onboarding mints it.
+bash scripts/dev/sim-stack.sh up --no-web --no-seed
+root="$PWD"
+trap 'bash "$root/scripts/dev/sim-stack.sh" down' EXIT INT TERM
+
+no_assert=""
+[ "${usage_no_assert:-}" = "true" ] && no_assert="--no-assert"
+cd apps/api && uv run --group backend python -m scripts.analytics_ops e2e --api-url "$api" --email "$DEV_USER" $no_assert
+'''
+
+[tasks."analytics:reconcile"]
+description = "Print PostHog next to Mongo ground truth (signups, messages per source, payments and subscription events, support requests, LLM cost, active subscribers) for the last 30 days; exit 1 on drift. Needs POSTHOG_PERSONAL_API_KEY and a read-only ANALYTICS_MONGO_URI"
+run = "cd apps/api && uv run --group backend python -m scripts.analytics_ops reconcile"
+
+[tasks."analytics:backfill"]
+description = "PostHog backfills, dry run unless --apply: `merge-email-persons` (IRREVERSIBLE merges; --pilot N first), then `backfill-paid-status`, then `backfill-history`. Example: `mise analytics:backfill merge-email-persons --pilot 5`"
+run = "cd apps/api && uv run --group backend python -m scripts.analytics_ops"
+
+[tasks."llm:conformance"]
+description = "Make about ten small real calls to every configured LLM provider (or the ones named: `mise llm:conformance cloudflare gemini`) and fail when one behaves differently from what the code assumes: streamed usage and finish_reason counted once, tool calls, structured output, no reply cut at maxLength, an empty tool list, a 429 answered by another provider. Run before changing a model or provider; needs real keys, so team members run it as `mise infisical llm:conformance`. Not a CI lane"
+run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.llm_conformance"
+
+[tasks."analytics:types"]
+description = "Export the Pydantic event catalog to analytics-catalog.json and regenerate the TypeScript event types in libs/shared/ts/src/analytics/generated (CI fails when either drifts)"
+run = "node scripts/ci/checks.mjs analytics-catalog --write"
+
+[tasks."analytics:check"]
+description = "Check the live PostHog project against the event catalog and config/posthog/ (needs POSTHOG_PERSONAL_API_KEY; CI's analytics-check lane)"
+run = "uv run --no-project python scripts/ci/analytics.py check"
+
+[tasks."test:python:hermetic"]
+description = "Run the hermetic API suite (no Docker, no network) — must finish within the fast-suite budget"
+run = "cd apps/api && uv run --group backend --group dev pytest -q --tb=short"
+
+[tasks."test:python:real"]
+description = "Run the real-infra tier (Postgres/Redis/Mongo via docker compose) — opt-in"
+run = "cd apps/api && USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real tests/contracts tests/e2e/test_hil_barrier_e2e.py tests/e2e/test_hil_spawn_e2e.py --ignore=tests/integration/real/browser --tb=short -q"
+
+[tasks."test:python:browser"]
+description = "Run the hermetic browser stack (API, Chrome and Obscura hosts, the real bot through gaia-sim serve, fake models, fixture site) on CI's 2 workers, each its own stack on this machine's test-services lane — needs pnpm, CHROMIUM_BIN or google-chrome, and OBSCURA_BIN"
+run = "bash scripts/ci/test-services.sh exec -- uv run --directory apps/api --group backend --group dev pytest tests/integration/real/browser -n 2 --tb=short -q"
+
+[tasks."test:one"]
+description = "Run one or more test files exactly as CI does, minus xdist: `mise test:one apps/api/tests/unit/x.py scripts/ci/tests/test_runner.py` (paths relative to where you run it; keeps --strict-markers and the -m filter; `-o addopts=\"\"` silently drops both)"
+run = "bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
+
+[tasks."test:one:services"]
+description = "`mise test:one` against this machine's own test-services lane (scripts/ci/test-services.sh exec): integration, contract and e2e files the merge queue runs with real services"
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
+
+[tasks."test:python:unit"]
+description = "Run Python unit tests only (no services, fast)"
+run = "cd apps/api && USE_REAL_SERVICES=0 uv run --group backend --group dev pytest tests/unit --tb=short -q"
+
+[tasks."test:typescript"]
+description = "Run JS/TS tests via Nx (the TypeScript projects only; `mise test` adds the API suite)"
+run = "nx run-many -t test --projects tag:scope:typescript --parallel=3"
+
+[tasks."test:bots"]
+description = "Test all bots (Discord, Slack, Telegram, WhatsApp)"
+run = "nx run bots-e2e:test"
+
+[tasks."cli:try"]
+description = "Try this tree's CLI on a fresh VM without CI or a publish: builds + packs the CLI, builds the self-host bundle (release.sh selfhost-bundle), serves them and install.sh over HTTP (port CLI_TRY_PORT, default 8790) and prints the commands to paste in the VM. Images are a published release's: GAIA_VERSION, default the newest cli-v* tag"
+run = "bash scripts/dev/cli-try.sh"
+
+[tasks."test:cli"]
+description = "Run CLI tests"
+run = "nx run cli:test"
+
+[tasks."cli:schema"]
+description = "Regenerate the CLI's vendored API config schema (packages/cli/src/lib/api-config-schema.generated.json) from the API's settings groups and capability table — CI's api-schema lane fails when it drifts"
+run = "node scripts/ci/checks.mjs cli-config-schema --write"
+
+[tasks."links:constants"]
+description = "Regenerate the web's link-constants.generated.ts and the usercontent Worker's and CLI's link-constants.generated.json from the API's link constants, access order and page copy, and check the self-host Caddyfile spells the same routes — CI's link-constants check fails when they drift"
+run = "node scripts/ci/checks.mjs link-constants --write"
+
+[tasks."openui:prompts"]
+description = "Regenerate the comms OpenUI prompt (apps/api/app/agents/prompts/openui_generated.txt) and the artifact model's per-kind prompts (apps/api/app/agents/prompts/artifacts/) from the component libraries — CI's openui-prompts check fails when they drift"
+run = "node scripts/ci/checks.mjs openui-prompts --write"
+
+[tasks."deploy:templates"]
+description = "Regenerate the one-click deploy templates (deploy/coolify/gaia.yaml, render.yaml, deploy/proxy.Dockerfile) from the self-host compose file, its Caddyfile and the CLI's machine secrets — CI's api-schema lane fails when they drift"
+run = "node scripts/ci/checks.mjs deploy-templates --write"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LINTING & FORMATTING
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks.lint]
+description = "Lint all apps (parallel with caching)"
+run = "nx run-many -t lint --parallel=3"
+
+[tasks."lint:fix"]
+description = "Fix all apps: lint + format + sort imports (biome check --write)"
+run = "nx run-many -t lint:fix --parallel=3"
+
+[tasks."lint:affected"]
+description = "Lint only affected projects (parallel with caching)"
+run = "nx affected -t lint --parallel=3"
+
+[tasks.format]
+description = "Whitespace/indentation only — does NOT sort imports (use lint:fix for that)"
+run = "nx run-many -t format --parallel=3"
+
+[tasks."format:check"]
+description = "Check whitespace/indentation only — does NOT check import order"
+run = "nx run-many -t format:check --parallel=3"
+
+[tasks."format:affected"]
+description = "Whitespace/indentation only for affected projects — does NOT sort imports"
+run = "nx affected -t format --parallel=3"
+
+# Whole-repo Python lint/format, scoped to the files no Nx project owns.
+#
+# `nx run-many -t format` only reaches the 12 Nx projects (apps/*, libs/*).
+# CI runs `ruff format --check .` from the repo root, which also covers the ~161
+# Python files under scripts/, tools/, .agents/skills/, docs/ and
+# libs/wake-word/ — none of which belong to an Nx project. That asymmetry is how
+# scripts/ci/tests/test_workflow_suites.py and scripts/test/mutation_classify.py
+# sat unformatted since 2026-09-24 and only ever failed in CI.
+#
+# These run CI's exact command, from the root, at CI's exact pin, so a clean
+# local run means a clean lane. Keep the ruff version in lockstep with
+# .github/workflows/ci.yml, .pre-commit-config.yaml and uv.lock —
+# `mise ci:local --only tool-pins` enforces that.
+[tasks."lint:py"]
+description = "Whole-repo Python lint + format check — CI's exact ruff command (covers scripts/, tools/)"
+run = "uv run --frozen --no-build --isolated --only-group lint ruff check . && uv run --frozen --no-build --isolated --only-group lint ruff format --check ."
+
+[tasks."lint:py:fix"]
+description = "Whole-repo Python autofix + format — CI's exact ruff command"
+run = "uv run --frozen --no-build --isolated --only-group lint ruff check --fix . && uv run --frozen --no-build --isolated --only-group lint ruff format ."
+
+[tasks."type-check"]
+description = "Type-check all apps (parallel with caching)"
+run = "nx run-many -t type-check --parallel=3"
+
+[tasks."type-check:affected"]
+description = "Type-check only affected projects (parallel with caching)"
+run = "nx affected -t type-check --parallel=3"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DEPENDENCY SECURITY
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks."audit:deps"]
+description = "pnpm audit (prod, >=high) with expiring allowlist in config/pnpm-audit-allowlist.json"
+run = "bash scripts/ci/audit.sh pnpm"
+
+[tasks."audit:deps:test"]
+description = "Unit tests for the CI shell gates (runner.py, audit.sh, ...)"
+run = "uv run --frozen --isolated --only-group harness pytest scripts/ci -q"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PRE-COMMIT HOOKS
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks."pre-commit"]
+description = "Run all pre-commit checks (workspace mode)"
+run = "prek run --all-files"
+
+[tasks."pre-commit:install"]
+description = "Install the commit hooks (prek) and the pre-push CI check (scripts/dev/pre-push.sh)"
+run = ["prek install --hook-type pre-commit", "scripts/dev/pre-push.sh install"]
+
+[tasks."pre-commit:run"]
+description = "Run pre-commit hooks on staged files"
+run = "prek run"
+
+[tasks."pre-commit:api"]
+description = "Run pre-commit checks for API only"
+run = "prek run apps/api/"
+
+[tasks."pre-commit:web"]
+description = "Run pre-commit checks for web only"
+run = "prek run apps/web/"
+
+[tasks."pre-commit:uninstall"]
+description = "Uninstall pre-commit hooks"
+run = "prek uninstall"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CLEAN & MAINTENANCE
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks.clean]
+description = "Clean all apps"
+run = "nx run-many -t clean"
+
+[tasks."clean:nx"]
+description = "Clean Nx cache"
+run = "nx reset"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# NX UTILITIES
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks.graph]
+description = "Show Nx project graph"
+run = "nx graph"
+
+[tasks."affected:graph"]
+description = "Show affected projects graph"
+run = "nx affected:graph"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CI/CD COMMANDS
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── GitHub Actions simulation (via act) ──
+
+[tasks."ci:act:quality"]
+description = "Dry-run the CI workflow locally with act"
+run = "act workflow_dispatch -n -W .github/workflows/ci.yml"
+
+[tasks."ci:act:quality:run"]
+description = "Actually run the CI workflow locally with act"
+run = "act workflow_dispatch -W .github/workflows/ci.yml"
+
+[tasks."ci:act:desktop"]
+description = "Test desktop-release workflow locally with act (dry-run)"
+run = "act release --job build -n --eventpath .github/test-events/release.json"
+
+[tasks."ci:act:desktop:run"]
+description = "Actually run desktop-release workflow locally with act"
+run = "act release --job build --eventpath .github/test-events/release.json"
+
+[tasks."ci:act:build"]
+description = "Test build.yml workflow (dry-run)"
+run = "act workflow_call -n -W .github/workflows/build.yml"
+
+[tasks."ci:act:list"]
+description = "List all jobs across all workflows"
+run = "act -l --workflows .github/workflows/"
+
+# DEAD CODE DETECTION
+# ─────────────────────────────────────────────────────────────────────────────
+
+[tasks."dead-code"]
+description = "Check for dead code (summary view)"
+run = "bash scripts/dead-code-check.sh"
+
+[tasks."dead-code:verbose"]
+description = "Check for dead code (detailed with file names)"
+run = "bash scripts/dead-code-check.sh --verbose"
+
+[tasks."dead-code:strict"]
+description = "Check for dead code (fail on findings)"
+run = "bash scripts/dead-code-check.sh --strict"
+
+# ---- Eval harness (apps/api/scripts/evals) ----
+[tasks."eval:opik:up"]
+description = "Start the isolated Opik stack (evals only, UI http://localhost:5173)"
+run = "docker compose -f apps/api/scripts/evals/infra/compose.opik.yml up -d"
+
+[tasks."eval:opik:down"]
+description = "Stop the isolated Opik stack (data kept in named volumes)"
+run = "docker compose -f apps/api/scripts/evals/infra/compose.opik.yml down"
+
+[tasks."eval:opik:reset"]
+description = "Stop Opik and delete ALL eval data (named volumes)"
+run = "docker compose -f apps/api/scripts/evals/infra/compose.opik.yml down -v"
+
+[tasks."eval:smoke"]
+description = "Run the eval-harness smoke suite (3 toy cases; verifies rotation, journal, report)"
+run = "cd apps/api && uv run --group backend python -m scripts.evals run --suite smoke"
+
+[tasks."eval:browser"]
+description = "Run the browser scenarios (tests/integration/real/browser, marked browser_scenario) on the real model, through the real bot: mise eval:browser -- --out DIR [--only NAME ...]. Model and key from env (DEV_DEFAULT_MODEL=custom + DEV_LLM_* for the OpenCode lane, or provider keys); writes <scenario>.jsonl chats and index.jsonl/index.md (scenario, expected, actual, pass/fail, seconds, cost) to DIR. Bills model calls; not a CI gate. -- --list names the scenarios, -- --help the flags"
+run = "cd apps/api && uv run --group backend --group dev python -m scripts.evals.browser"
+
+[tasks."eval:gate"]
+description = "Stub-driven regression gate (free) — run before pushing agent/LLM/tool changes"
+run = "cd apps/api && uv run --group backend python -m scripts.evals run --suite regression --sim"
+
+[tasks."eval:all"]
+description = "Nightly set: memory subset + capability + quality-structural"
+run = "cd apps/api && uv run --group backend python -m scripts.evals run --suite memory --limit 20 && uv run --group backend python -m scripts.evals run --suite capability && uv run --group backend python -m scripts.evals run --suite quality"
+
+[tasks."eval:week"]
+description = "Weekly set: GAIA subset + full memory + LongMemEval"
+run = "cd apps/api && uv run --group backend python -m scripts.evals run --suite gaia --limit 20 && uv run --group backend python -m scripts.evals run --suite memory && uv run --group backend python -m scripts.evals run --suite longmemeval --limit 500 --max-usd 25"
+
+[tasks."eval:cost"]
+description = "Project eval cost from journal history"
+run = "cd apps/api && uv run --group backend python -m scripts.evals cost --project"
+
+[tasks."eval:report"]
+description = "Regenerate HTML report for a run (mise eval:report -- <run-id>)"
+run = "cd apps/api && uv run --group backend python -m scripts.evals report $@"
+
+[tasks."observability:map"]
+description = "Observability score for the API + voice-agent (evlog map port)"
+run = "uv run --no-project python tools/evlog_map"
+
+[tasks."observability:map:all"]
+description = "Observability score with the per-entry check matrix"
+run = "uv run --no-project python tools/evlog_map --all"
+
+# ── Agent-legible gates ──────────────────────────────────────────────────────
+[tasks."ci:local"]
+description = "Run CI quality gates locally (same lanes/versions as GitHub Actions); --list shows all lanes"
+# --no-project: the runner is stdlib-only.
+run = "uv run --no-project python scripts/dev/gaia_verify.py"
+# The public values ci.yml's ts-build-test job builds the web app with (its env: block and the
+# repo variables), so the seo check audits the same HTML; change them there and here together.
+env = { NEXT_PUBLIC_API_BASE_URL = "https://api.heygaia.io/api/v1/", NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAFmle2JW7do2XZZB" }
+
+
+[tasks."ratchets"]
+description = "Run the touch-to-fix ratchets CI gates on (plr-complexity, mypy-tests) at CI's exact commands, without the rest of ci:local. plr also runs at commit; mypy-tests is ~7s warm, ~3.5min on the first run in a fresh worktree"
+run = "uv run --no-project python tools/lints/check_plr_complexity.py && uv run --no-project python tools/lints/check_mypy_tests.py"
+
+[tasks."pr:comments"]
+description = "Fetch PR review threads read-only: resolution state, IDs for resolve/reply, next-step syntax"
+run = "uv run python scripts/dev/pr_comments.py"
+
+[tasks."pr:conflicts"]
+description = "Replay the merge queue for open PRs (default: yours): which conflict with master or with each other, and the order to queue them"
+run = "uv run python scripts/dev/pr_conflicts.py"
+
+[tasks."ci:remote"]
+description = "Why a PR is red: each failing lane's verdict artifact or error-anchored job log, plus conflicts, reviews, threads and the gh stack (--verbose/--json/--watch)"
+run = "uv run python scripts/dev/ci_remote.py"
+
+[tasks."ci:watch"]
+description = "Wait on CI: `mise ci:watch <PR|branch>` (a branch with no PR, such as master, at its head commit) polls up to an hour and exits at the first red check, printing its failure; on master, once the gate passed, it waits out a failed deploy's run, rollback included. The only sanctioned way to wait on CI"
+run = "uv run python scripts/dev/ci_remote.py --watch --fail-fast --max-wait 3600"
+
+[tasks."ci:status"]
+description = "One normalized read of a PR's CI: red lanes, verdict findings, failing mutation modules and the last log lines. Use this instead of raw `gh pr checks` / `gh run view`"
+run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
+
+[tasks."pr:ship"]
+description = "Ship PRs: `mise pr:ship <PR> [<PR>…]` waits for each quality-gate, enqueues it (gh stack merge for a stacked PR), follows it through the merge queue (an ejection prints the reason and the red lanes), then watches the master deploy as ci:watch does. Exits 0 only once the deploy succeeded"
+run = "uv run python scripts/dev/pr_ship.py"
+
+[tasks."mutation:one"]
+description = "Run changed app module(s) locally through the lane's own runner and print each one's surviving mutants with file:line, full diff and mapped tests: `mise mutation:one app/services/x.py`"
+run = "bash scripts/ci/test-services.sh exec -- uv run python scripts/ci/mutation.py local"
+
+[tasks."mutation:replay"]
+description = "Re-run one surviving mutant against its mapped tests, with this machine's test services up so contract tests count: `mise mutation:replay <shard.verdict.json> <file.py:LINE>`"
+run = "bash scripts/ci/test-services.sh exec -- uv run python scripts/ci/mutation.py replay"
+
+[tasks."mutation:survivors"]
+description = "Print every surviving mutant from a shard artifact (shard.verdict.json, record dir, or shard.log) with file:line, change, full diff and tests: `mise mutation:survivors <source>`"
+run = "uv run python scripts/ci/mutation.py survivors"

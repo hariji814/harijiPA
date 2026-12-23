@@ -1,0 +1,80 @@
+---
+title: "Managing Email"
+description: "Read, draft, and organize your inbox by chatting with harijiPA"
+icon: "envelope"
+---
+
+import { Chat } from "/snippets/chat-bubbles.jsx";
+
+Read, search, reply to, and organize Gmail from chat.
+
+## Connect Gmail
+
+You only do this once.
+
+<Steps>
+  <Step title="Open Integrations">
+    Go to **Settings > Integrations** and find **Gmail**.
+  </Step>
+  <Step title="Connect and authorize">
+    Click **Connect**, sign in to Google, and grant access.
+  </Step>
+</Steps>
+
+More detail: [Connecting Integrations](/guides/connecting-integrations).
+
+## Read your inbox
+
+<Chat
+  messages={[
+    { from: "user", text: "find emails from sarah@acme.com about the Q3 proposal" },
+    { from: "gaia", text: "Found 6 emails from Sarah about the Q3 proposal." },
+    { from: "user", text: "actually, only the ones with attachments" },
+    { from: "gaia", text: "Two have attachments. The latest is from Tuesday." },
+  ]}
+/>
+
+More to try:
+
+- "show me my latest 5 emails"
+- "do I have any unread emails from this week?"
+- "show me the full thread with David about the partnership deal"
+
+## Draft and send
+
+harijiPA saves a Gmail draft for you to review. It sends only when you say so.
+
+<Chat
+  messages={[
+    { from: "user", text: "reply to Sarah's email saying I'll have the report by Friday" },
+    { from: "gaia", text: "I've saved a draft in Gmail. Want me to send it?" },
+    { from: "user", text: "make it shorter and more casual" },
+    { from: "gaia", text: "Done, the draft is updated." },
+    { from: "user", text: "ok, send it" },
+    { from: "gaia", text: "Sent." },
+  ]}
+/>
+
+You can also say "show me my drafts", "update my draft to Sarah", or "delete the draft I just created".
+
+## Organize
+
+- "trash the marketing email from this morning"
+- "restore the email I just trashed"
+- "create a label called 'Client Projects'"
+- "add the 'Urgent' label to the last 3 emails from my manager"
+- "find the email address for Jessica Chen" (searches your Google contacts)
+
+## Automate your inbox
+
+Use a workflow with the Gmail **Poll Inbox** trigger to triage new mail on a schedule. It checks every 15 minutes by default. See [Building Workflows](/guides/building-workflows).
+
+## Get better results
+
+- Name people and topics: "the thread with Alex about the API migration".
+- Chain tools: "Check my calendar for tomorrow, then email the attendees the agenda".
+
+## Related resources
+
+- [Key term: Email Automation](https://heygaia.io/learn/email-automation)
+- [Key term: Inbox Zero](https://heygaia.io/learn/inbox-zero)

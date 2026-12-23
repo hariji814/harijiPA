@@ -1,0 +1,73 @@
+{
+  "slug": "gmail-figma",
+  "toolA": "Gmail",
+  "toolASlug": "gmail",
+  "toolB": "Figma",
+  "toolBSlug": "figma",
+  "tagline": "Connect design feedback loops between Gmail and Figma so nothing gets lost in translation",
+  "metaTitle": "Gmail + Figma Integration: Email Feedback to Figma Comments",
+  "metaDescription": "Turn design feedback emails into Figma comments, notify stakeholders when designs change and send approval requests. harijiPA handles the loop. See the setup steps.",
+  "keywords": [
+    "Gmail Figma integration",
+    "email design feedback Figma",
+    "Gmail Figma automation",
+    "Figma comment from email",
+    "connect Gmail and Figma",
+    "design review email workflow"
+  ],
+  "intro": "Design review cycles are notorious for feedback fragmentation. Stakeholders send design comments over email because that's the tool they're comfortable with, while designers work in Figma and need feedback directly on the canvas. The result is designers manually transcribing email feedback into comments, stakeholders unsure whether their input was received, and review cycles that drag on longer than they should.\n\nharijiPA bridges this gap by connecting Gmail feedback to Figma. When a stakeholder emails design feedback on a specific file or frame, harijiPA can add that feedback as a comment on the correct file, tagging the responsible designer. When a designer marks feedback as resolved or publishes a new version, harijiPA can notify the stakeholder by email so they know to review the update.\n\nFor product and design teams working with non-technical stakeholders who will never open a design file, this automation means feedback actually lands where designers can act on it—and stakeholders stay informed without needing to learn a new tool.",
+  "useCases": [
+    {
+      "title": "Convert email feedback into Figma comments",
+      "description": "When a stakeholder emails design feedback referencing a specific screen or flow, harijiPA extracts the feedback and adds it as a comment on the relevant frame of the file, tagging the designer responsible for that section."
+    },
+    {
+      "title": "Notify stakeholders when designs are updated",
+      "description": "When a new version of a file is published or a comment thread is resolved, harijiPA sends an email to the relevant stakeholders with a direct link to the updated frame and a summary of what changed."
+    },
+    {
+      "title": "Design approval request emails",
+      "description": "When a designer is ready for review, harijiPA sends a formatted email to the approvers with a thumbnail, the Figma share link, the design brief summary, and a deadline for feedback, kickstarting the review cycle."
+    },
+    {
+      "title": "Client design handoff email generation",
+      "description": "When a project is marked ready for handoff, harijiPA drafts a client-facing email with the file link, export instructions, and any relevant notes from the design brief, ready for the account manager to send."
+    },
+    {
+      "title": "Feedback aggregation from multiple email reviewers",
+      "description": "When multiple stakeholders email feedback on the same design, harijiPA consolidates all comments into a single structured comment thread with each reviewer attributed, preventing comment duplication and chaos."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Gmail and Figma to harijiPA",
+      "description": "Authenticate your Gmail account and Figma workspace in harijiPA's settings. harijiPA accesses the files you specify and monitors the inbox for feedback-related email threads."
+    },
+    {
+      "step": "Map email conversations to design files",
+      "description": "Tell harijiPA which email threads or projects correspond to which files. You can link by project name, client name, or specific label so harijiPA routes feedback to the right canvas."
+    },
+    {
+      "step": "Feedback moves between email and design files automatically",
+      "description": "Email feedback becomes comments, design updates trigger email notifications, and the review cycle moves forward without designers and stakeholders having to manually bridge the two tools."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "How does harijiPA know which file an email refers to?",
+      "answer": "harijiPA uses context from the email—project name, client name, subject line—and your configured mappings to identify the correct file. You can also include a file URL in the email to make the match unambiguous."
+    },
+    {
+      "question": "Can harijiPA add comments to specific frames rather than the whole file?",
+      "answer": "Yes, when the email feedback references a specific screen by name or description, harijiPA will place the comment on the most relevant frame. For general feedback without a specific frame reference, the comment is added at the file level."
+    },
+    {
+      "question": "Do stakeholders need a Figma account for this to work?",
+      "answer": "No. Stakeholders only interact via email. harijiPA translates their email feedback into comments using its own authenticated connection, so external stakeholders never need to open the design app."
+    },
+    {
+      "question": "Can harijiPA send design files or exports as email attachments?",
+      "answer": "harijiPA can include share links and exported image previews in emails. For full file exports (PDF, PNG, SVG), harijiPA can trigger an export and attach the result to the outbound email where the API supports it."
+    }
+  ]
+}

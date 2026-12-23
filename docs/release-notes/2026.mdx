@@ -1,0 +1,1107 @@
+---
+title: "2026 Releases"
+description: "Complete changelog for harijiPA in 2026, covering WhatsApp bot support, MCP Apps Builder, deep research, artifacts, and more across all platforms."
+icon: "calendar"
+---
+
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+# Daily Briefs and Quiet Hours
+
+harijiPA now sends you a daily and weekly brief of what needs you across every app you've connected, holds back anything that can wait during your quiet hours, and gives every tracked todo its own chat. Workflows remember the steps that worked and replay them, and long runs keep going instead of stopping at a step limit. harijiPA also got lighter: memory and search now live in Postgres, so the separate worker and embedding service are gone. **Self-hosting? Install this release before the next one.** It moves your memory from ChromaDB into Postgres, and the next release removes ChromaDB.
+
+## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
+
+### Features
+- **Daily and Weekly Briefs**: harijiPA reads every app you've connected, writes a brief that leads with what needs you, and sends it to the one chat app you choose. A brief can be shared as a link.
+- **Quiet Hours**: Choose the hours you don't want to be disturbed. Messages that can wait are held until your quiet hours end, and urgent ones still come through.
+- **Messages Go Where You Are**: A message harijiPA starts on its own goes to the app you're using right now, not to every linked app at once.
+- **A Chat for Every Tracked Todo**: Each tracked todo has its own conversation, and every run opens with what woke it. A todo that resolved quietly reopens when its thread comes back, and a todo's trigger can be limited to a number of fires or an end date.
+- **A Sharper Inbox Desk**: Mail is sorted into reply, waiting, act, FYI and junk, and the desk only wakes for mail that may need you. It drafts replies first, follows your standing rules on every run, and sends its findings in one daily brief.
+- **Runs Only When**: A workflow or todo can carry a condition such as "runs only when the email is from a customer". When the trigger fires, harijiPA checks the event and skips the run only when it's confident the event doesn't need you. harijiPA writes the condition itself when it creates a workflow.
+- **Workflows Remember What Worked**: After a successful run, a workflow saves the steps it took and replays them next time, which is faster and uses less of your allowance. Meeting Reminder and Meeting Briefing come with their steps ready.
+- **Add Any App From Chat**: Ask harijiPA for any app Composio supports, and once you approve, it's connected for you alone.
+- **Standing Permissions**: Allow an action for one task or one app, and harijiPA stops asking each time. In auto mode it asks only when it's genuinely unsure, and a permission you grant in chat still needs your approval.
+- **Longer Runs, Fewer Interruptions**: A run keeps going past its step limit while it's making progress. When it needs you, it asks once, waits, and continues with your answer. A chat, todo or workflow that stopped for a missing connection picks up once you connect it.
+- **Onboarding in Your Language**: Onboarding asks where you heard about harijiPA, and your first conversations are written in your language.
+
+### Improvements
+- **OpenAI by Default**: Chat and agents run on OpenAI, with OpenRouter as the fallback. Images are generated with gpt-image-2.
+- **Usage Stops at 100%**: When you reach your monthly allowance, harijiPA tells you, with the date it resets, instead of failing in the middle of a task. Bots relay the same message, and attachment limits are shown before you upload.
+- **Memory in Postgres**: Every vector harijiPA searches (memories, tools, todos, files) lives in Postgres. On harijiPA Cloud, memory is embedded with OpenAI. Self-hosted harijiPA keeps its local embedding model.
+- **Safer MCP Sign-ins**: Sign-in tokens are only sent to an MCP server over HTTPS, or plain HTTP on your local network.
+- **Data Retention**: Notifications are removed 90 days after they're created, and the stored outputs on tool cards older than 30 days are cleared.
+
+### Bug Fixes
+- **MCP Connections**: An expired MCP session reconnects, OAuth sign-ins keep working after the token expires, and a connect link opened from a chat app works without signing in to harijiPA first.
+- **Background Work**: A finished background result always reaches your chat, Stop ends the run, and a stalled model is replaced by another instead of hanging the chat.
+- **Calendar Triggers**: "N minutes before" triggers fire N minutes before the event, not 10.
+- **No Runaway Todos**: Repeated unread-page alerts, duplicate meeting fires and runaway todo workflows are fixed. A recurring todo that's waiting on you stops repeating until you answer.
+- **Browser Tasks**: An approved browser task runs, form tasks finish the form and message you once, and the live view works behind any proxy.
+- **Payments**: Dodo checkout stays inside the app, and a payer is never left without their plan.
+- **Calendar, Gmail and Notion**: A deleted event reads as not found, the primary calendar is read correctly, Gmail drafts read back correctly, and Notion databases and meeting notes load.
+- **Reliability**: Requests are still rate limited during a Redis outage instead of all failing, an overdue scheduled job runs right away, and very long conversations keep working.
+
+### Performance
+- **Faster Chat Turns**: Less waiting around the model call on web and bots, and a tracked todo recalls memories from its title instead of its whole brief.
+- **Lighter Streams**: The chat stream sends each card once, then only what changed, and picks up where it left off after a reconnect.
+
+## [Web v0.27.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.27.0)
+
+### Features
+- **Briefings Settings**: See and choose the one chat app your briefs go to.
+- **Quiet Hours Slider**: Set your quiet hours in settings on a slider that runs from noon to noon, so a night is one stretch.
+- **Open a Linked Chat**: Jump straight into your linked Telegram, WhatsApp or iMessage chat from linked accounts.
+- **Runs Only When**: See, edit and turn off a workflow's "runs only when" condition.
+- **Upgrade Wall Inside the App**: An account without a plan stays in the app behind an upgrade wall that links to the plans.
+- **A Refreshed Look**: The app moved to HeroUI v3, with a new notifications panel, day dividers in chat, and a repaired composer, workflow cards and settings menus.
+
+### Bug Fixes
+- **Checkout**: The payment window stays in the app and shows wallets first.
+- **Connect Cards**: A connect link says what it connects, and a run shows one connect card instead of several.
+- **Stale Tabs**: A tab left open across an update recovers instead of showing an error.
+- **Public Pages**: A published integration or workflow page updates the moment it changes, and the 404 page is styled again.
+
+### Performance
+- **Faster Start**: The app opens without waiting for your plan to load.
+- **Lighter Marketing Pages**: Pages load a third less JavaScript on phones and no longer load the chat app's code.
+
+## [Desktop v0.9.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.9.0)
+
+### Features
+- **This Release's Web App**: The desktop app ships the web app from this release, with briefs, quiet hours and the refreshed look.
+
+### Bug Fixes
+- **Security Updates**: Picked up the latest npm security fixes.
+
+## [Bots v2.0.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v2.0.0)
+
+### Features
+- **Interactive Cards in Bot Chats**: Tool cards you can act on now show inside your bot conversations.
+- **Briefs in Your Chat App**: Daily and weekly briefs arrive in the chat app you choose.
+
+### Bug Fixes
+- **Photos Arrive as Photos**: Images reach Telegram and WhatsApp the way a person would send them, and a brief's image no longer arrives as a stray download.
+- **Reactions After a Restart**: A reaction the bot hadn't placed yet is placed once after a restart.
+- **Long Replies**: A long one-line code block no longer loops in the live preview, and large replies stream without slowing down.
+- **Unlinked Accounts**: Unlinking a platform account ends its bot sessions.
+
+## [CLI v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.8.0)
+
+### Features
+- **A Postgres Built for harijiPA**: Self-hosted harijiPA now runs on `gaia-postgres`, Postgres 18 with pgvector, which holds every memory and search index.
+
+### Bug Fixes
+- **Safer Device Pairing**: `gaia connect` checks that it's talking to harijiPA before pairing a device.
+
+### Upgrading a self-hosted harijiPA
+
+Run `gaia update`. Before the new API starts, it copies your memory vectors from ChromaDB into Postgres and embeds anything that's missing. harijiPA's API now runs its own background jobs, so the separate worker and embedding containers are gone. Your data stays where it is, and there's nothing else to do.
+
+<Warning>
+The next release removes ChromaDB. Install this release first so your memory is moved before ChromaDB goes away.
+</Warning>
+
+</Update>
+
+<Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+![The harijiPA installer setting up a self-hosted harijiPA](/images/changelog/release-oct-26-2026.webp)
+
+# Simpler Self-Hosting & a Rebuilt Browser
+
+Self-hosting harijiPA is now one command and one AI key: install the CLI with `curl -fsSL https://heygaia.io/install.sh | sh`, run `gaia up`, and open the address it prints. The [walkthrough](https://docs.heygaia.io/self-hosting/walkthrough) covers it step by step. The hosted app is now paid-only: there is no free plan, and new accounts subscribe before they reach chat. harijiPA's web browsing was rebuilt to work in the background with live handoffs, and harijiPA also learned to triage your Gmail every morning, follow standing instructions you give it, and react to your messages like a friend texting back.
+
+## [API v0.25.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.25.0)
+
+### Features
+- **Simpler Self-Hosting**: `gaia up` does the whole setup in one step: it installs Docker if it's missing, pulls the published images and serves harijiPA on one port, with automatic HTTPS when you pass a domain. Every AI feature runs on the single provider you configure (OpenAI, OpenRouter, Gemini, Ollama, or any OpenAI-compatible URL), uploads and the code sandbox need no cloud accounts, and a self-hosted instance has no paywalls.
+- **Invite Your Household or Team**: On a self-hosted instance the first account is the admin, who can create single-use invite links. Each person gets their own private harijiPA, and you can bring your own Composio key for integrations.
+- **Paid-Only harijiPA**: Hosted harijiPA no longer has a free plan. Without an active subscription you can't chat on any surface, run or enable workflows, or link a bot. New users answer two questions, pick a plan and pay, choose where harijiPA texts them, and land in a "Getting started" conversation.
+- **A Rebuilt Browser Agent**: Browser tasks were rebuilt and work from the web app or a bot. Each step shows as a card with a photo, the run works in the background while the chat keeps going, and at a login, CAPTCHA or payment you get a live view and the run waits until you say you're done. Stop works from every surface.
+- **The Inbox Desk**: Once you connect Gmail, a tracked todo triages your mail every morning: it opens a sub-todo for each thread that needs you, saves reply drafts and sends you a briefing. It replaces Inbox Triage, and feedback like "stop showing me newsletters" becomes a standing rule it follows from then on.
+- **Standing Instructions**: Give harijiPA instructions for every conversation or for one app, like "for Gmail, draft replies formally and never archive". harijiPA can save one when you state a lasting preference, but nothing it writes is kept until you approve the exact text.
+- **A Texting Voice**: Replies are short and matched to how you write, and harijiPA can answer with a reaction or stay quiet when an update isn't worth a message. Charts, tables and steps render as real components again. The chat agent now runs on OpenAI's gpt-5.6-luna on every plan.
+- **Several Accounts per Integration**: Connect up to five accounts per integration, such as two Gmail inboxes. One is the primary, you can say "send it from work@acme.com" to pick another, and triggers fire for every account.
+- **Five New Integrations**: Cal.com, Calendly, Outlook, Jira and Dropbox.
+- **Tracked Todos Report Back**: When a scheduled or triggered tracked todo finishes, its result goes to your chat app once, and only when it found something you need to know or decide. Every run is a full agent run that works from the todo's notes, and a todo can now watch a specific resource, such as one GitHub repo's pull requests.
+- **Claude Code and OpenCode in Your Sandbox**: In early access, harijiPA can hand long coding work to Claude Code or OpenCode in your own sandbox and gets woken when the run finishes, asks a question, needs a permission or fails. It needs a paid plan.
+- **First-Steps Checklist**: Four starter steps (say hi, connect an integration, link Telegram or WhatsApp, create a workflow) that tick off from what you've actually done.
+- **WhatsApp Messages After 24 Hours**: Proactive messages sent more than 24 hours after you last wrote now go out as an approved template instead of being lost.
+
+### Improvements
+- **Approvals on Chat Apps**: On Telegram, WhatsApp, Slack, Discord and iMessage, harijiPA asks you to reply YES or NO instead of pointing at a card that doesn't exist there, and understands your typed reply.
+- **Approval Cards Are the Confirmation**: Approving the card runs the action, so harijiPA no longer asks you to confirm twice. Calendar events are created as soon as you approve.
+- **More Actions Ask First**: Destructive GitHub and Slack operations now go through approval too.
+- **One Limit for Recurring Schedules**: Recurring reminders, workflows and tracked todos can repeat at most once an hour, and every place that takes a schedule says so in plain words. If your subscription lapses they pause instead of hitting the paywall every tick, and resume when you subscribe.
+- **Summaries Keep Your Place**: When a long conversation is compacted, the summary records what was done, with exact ids and links, and the task in progress is kept word for word.
+
+### Bug Fixes
+- **Uploads in an Existing Chat**: Files uploaded inside a chat are attached to it again, so harijiPA reads the real file instead of a one-line description.
+- **Send Files Without Text**: A message with only attachments now gets a reply instead of an error.
+- **No Lost Turns**: Your message is saved as soon as a turn starts, and asking for the same reminder twice returns the one you already have.
+- **Doubled Replies**: A model call that failed and retried no longer shows its text twice.
+- **Stuck Bot Chats**: A bot conversation holding one very long reply answered every new message with an error; those chats work again, and replies no longer fill up with message-break markers.
+- **"Already On It" When Nothing Was Running**: harijiPA now knows whether its background work is really running, so a retry actually runs.
+- **Stop Means Stop**: Stopping a task also stops the background subagents it started.
+- **Missing Integrations**: An integration that no longer exists no longer replaces your answer with "I couldn't write up the result", and asking for an unconnected app gets one clear answer instead of a retry loop.
+- **Inbox Desk Reads the Primary Inbox**: The desk fetched nothing and reported "nothing new"; it now reads new mail in your Primary inbox.
+- **MCP Tools**: Tools whose arguments start with an underscore receive them, and an MCP tool named like one of harijiPA's own is renamed instead of hidden.
+- **Faster Signup**: Signing up no longer waits on the welcome email, which could stall it for over a minute.
+- **Tracked Todos Close Themselves**: A tracked todo completes when its work is clearly resolved, and adding two watches at once no longer fails with "Try again".
+- **Security Fixes**: Chat, upload and session routes return 404 for a conversation you don't own, and a tool no longer runs when a check before it, including the approval gate, fails.
+
+### Performance
+- **Faster First Token**: The context reads that gate a chat reply are cached, so replies start sooner.
+- **Memory Recall Doesn't Hold Up Chat**: Recall gives up after five seconds instead of adding 30 to 40 seconds when the embedding service is overloaded, and its ranking step does half the work.
+
+## [Web v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.26.0)
+
+### Features
+- **Pay-First Onboarding**: Onboarding is a short chat: your role, what you want off your plate, a plan, then where harijiPA should text you. A receipt printer prints your itemized receipt once the payment is confirmed.
+- **Where harijiPA Texts You**: A new setting orders your linked platforms; proactive messages go to the first one instead of every platform at once.
+- **Browser Tasks in Chat**: A browser card shows each step's photo, the live view and any handoff, and Browser settings hold your task history and saved logins.
+- **Standing Instructions in Settings**: Edit your instructions directly; if harijiPA changed them while you were editing, you get a conflict prompt instead of a silent overwrite.
+- **Manage Several Accounts**: The integration sidebar has an Accounts section to add another account, set the primary, rename one or disconnect just that one.
+- **Tapback Reactions**: harijiPA's reactions to your messages appear as an iMessage-style badge on your bubble.
+- **First-Steps Checklist**: A card on your dashboard and a small widget elsewhere track your first four steps.
+- **Self-Host Admin Settings**: On a self-hosted instance the admin sees Members, AI Providers and Integrations setup.
+- **Several Approvals at Once**: Three or more pending approvals open in one review sheet.
+
+### Bug Fixes
+- **One Broken Card, Not a Blank Chat**: A tool card that fails to render shows "This part couldn't be displayed" instead of replacing the whole conversation with an error page.
+- **Reaction Turns Keep Their Cards**: When harijiPA answered with only a reaction, the turn's tool cards vanished; they stay now.
+- **Dollar Signs**: A single `$` renders as a dollar sign, not math.
+- **Connect Links From Chat Apps**: A connect link opened from Telegram reaches a Continue step, so a link preview can no longer use it up.
+- **Onboarding Errors**: A failed submit shows an inline error with a Try again button instead of retrying in the background.
+- **Custom Schedules**: A workflow with a cron the presets can't express opens in Custom mode showing the exact schedule, instead of "Every Day at 9:00 AM".
+- **Todos Page**: The todos list loads faster and no longer starts blank.
+
+## [Desktop v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.8.0)
+
+### Features
+- **Everything From This Web Release**: The desktop app ships the new onboarding, browser tasks, standing instructions, multiple accounts and the first-steps checklist.
+
+### Bug Fixes
+- **Security Fixes**: Picked up the monorepo-wide Node.js security update.
+
+## [Mobile v0.9.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.9.0)
+
+### Features
+- **Standing Instructions**: Edit your global instructions in Settings, and approve the ones harijiPA proposes from the chat.
+- **Paid-Only Access**: The app shows a paywall notice above the composer when you don't have an active subscription.
+- **Approvals Update**: Approval cards follow the new flow, where approving the card is the confirmation.
+
+### Bug Fixes
+- **Dollar Signs**: A single `$` renders as a dollar sign, not math.
+- **Reaction Turns Keep Their Cards**: Tool cards no longer disappear from a turn harijiPA answered with a reaction.
+
+## [Bots v1.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.8.0)
+
+### Features
+- **Native Reactions**: On Telegram, WhatsApp, Discord, Slack and iMessage, harijiPA's reaction attaches to your message instead of arriving as a separate emoji.
+- **One-Tap Linking**: Linking a bot is one tap from onboarding, and harijiPA replies to your first message right away.
+- **Browser Tasks From Chat Apps**: Ask for a browser task from a bot and open a live view link, with Done and Stop, when the site needs you.
+- **WhatsApp After 24 Hours**: Messages harijiPA sends you after a quiet day now arrive as an approved template instead of being dropped.
+
+### Bug Fixes
+- **Approvals You Can Answer**: The approval prompt asks you to reply YES or NO, since chat apps have no approval button.
+- **Stuck Chats**: A conversation holding one very long reply works again.
+
+## [CLI v0.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.7.0)
+
+### Features
+- **`gaia up`**: Starts a full self-hosted harijiPA, installs Docker when you allow it, and prints the address to open. `--domain` turns on automatic HTTPS and `--code-sandbox` enables the local code sandbox.
+- **`gaia status` and `gaia doctor`**: Both check the running install's real health.
+- **A Clearer Installer**: `curl -fsSL https://heygaia.io/install.sh | sh` shows each slow step live with its progress and time, ends with the one command to run next, and offers to start harijiPA if you're at the terminal.
+- **Beta Channel**: Add `GAIA_CHANNEL=beta` to the install command to get the pre-release CLI.
+
+</Update>
+
+<Update label="Sep 13, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+# Todos That Wake Themselves Up
+
+Tracked todos can now watch for things happening outside harijiPA, like a reply to an email or a calendar event about to start, and wake themselves when they do. harijiPA can attach files from Google Drive to your Gmail drafts, deliver reminders back into the chat that set them, answer quick web questions on its own, and connect MCP servers you own straight from a chat.
+
+## [API v0.23.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.23.0)
+
+### Features
+- **Todos That Watch for Events**: A tracked todo waiting on something outside harijiPA, such as an email reply, a calendar event, a Linear issue change or a new sheet row, subscribes to it and runs the moment it happens. harijiPA sets these watches on its own.
+- **Google Drive and Gmail Attachments**: Connect Google Drive, and ask harijiPA to "draft an email to Priya with the Q4 deck from my Drive attached". It can attach a Drive file, a file from the chat, or any downloadable URL to a real Gmail draft.
+- **Reminders Come Back to Their Chat**: A reminder or tracked todo is delivered into the chat that created it, on that chat's own platform, and harijiPA remembers it fired when you reply.
+- **Quick Web Answers**: harijiPA searches the web and reads a page itself for quick questions like weather, prices or "summarize this link", so they're answered faster.
+- **Your Own MCP Servers From Chat**: Ask harijiPA to add a remote MCP server by URL. After you approve, the connect card takes the server's token and connects on the spot, and MCP servers on your paired machine become available to the agent.
+- **Workflows That Remember What Worked**: A workflow starts each run with a short record of the last one, and when a run's steps would work the same way tomorrow, later runs replay them in one model call.
+- **Tracked Todo Notes as Files**: A tracked todo's notes are two files, canvas.md and activity.md, that harijiPA edits directly.
+
+### Bug Fixes
+- **Google Calendar in Chat**: Fetching events, day summaries and finding or creating events had been returning nothing; they work again, including "what's on my calendar?".
+- **Meeting Workflows**: Calendar-triggered workflows like meeting reminders and briefings failed before starting for users with tracked todos; they run again.
+- **One Chat Per DM**: A bot DM is one conversation on every platform, so harijiPA can see the briefing it just sent when you ask about it.
+- **No Charge for Discarded Answers**: You were billed for a hidden second reply harijiPA sent only to warm the model's cache. That replay is gone, and each conversation now stays on one model provider so it keeps reading from the cache.
+- **Handoffs With Other App Names**: A Gmail draft that mentioned another service, like a github.com link, no longer gets rejected.
+- **Cleaner Workflow Instructions**: Workflows harijiPA creates for you no longer start their instructions with a copy of their schedule.
+- **Your Profile Stays Intact**: A memory check could overwrite your profile with a placeholder; it now keeps the original instead.
+- **Hourly Digests**: One oversized todo no longer stops everyone's dormant and expired todo digest.
+
+## [Web v0.24.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.24.0)
+
+### Features
+- **Google Drive**: Connect Google Drive from the integrations page.
+- **Both Todo Notes in the Sidebar**: The todo sidebar shows canvas.md and activity.md.
+- **Connect MCP Servers Inline**: The connect card in chat collects a server's token and shows it going from connecting to connected, with a live tool count.
+
+### Bug Fixes
+- **Missing Styles**: Buttons, the sidebar, dropdowns, modals and switches had lost much of their styling in production; it's back.
+- **Notifications Page**: Fixed the empty-state scrollbar, a banner you couldn't dismiss, mismatched tabs, the flicker on marking one read, and "mark all as read" only covering what was loaded.
+- **Canvas Viewer**: Opening a second todo's canvas.md no longer shows the previous todo's.
+
+## [Desktop v0.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.7.0)
+
+### Features
+- **Your Own MCP Servers From Chat**: Add and connect custom MCP servers from a chat, like on the web.
+
+## [Desktop v0.7.1](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.7.1)
+
+### Bug Fixes
+- **The App Opens Again**: Fixed the splash screen and window lifecycle that kept the desktop app from opening.
+
+## [Mobile v0.8.1](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.8.1)
+
+### Bug Fixes
+- **Component Styles**: The app's styles now come from its own copy of HeroUI Native, the same fix that restored missing styling on the web.
+
+## [Bots v1.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.7.0)
+
+### Features
+- **Reminders in the Right Chat**: A reminder or tracked todo set from a bot is delivered back into that bot chat.
+
+### Bug Fixes
+- **One DM, One Conversation**: Your DM with harijiPA is one conversation on every platform, so a reply to a briefing has its context and `/new` resets cleanly.
+
+## [CLI v0.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.6.0)
+
+### Features
+- **MCP Servers on Your Machine**: MCP servers your paired machine exposes through the bridge connect in the background, so harijiPA can find and use their tools.
+
+</Update>
+
+<Update label="Aug 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+# harijiPA on iMessage, Approvals Before Risky Actions & Plans You Can Buy From Chat
+
+harijiPA now texts you on iMessage, asks before it does anything destructive, and can read the documents and images you send it. Plans and usage limits are live — you can upgrade to Pro without leaving the conversation — and there's a new bridge that lets harijiPA work with tools and files on your own machine. The marketing site, the workflow builder's explore page, and the mobile chat experience were all rebuilt along the way.
+
+## [API v0.22.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.22.0)
+
+### Features
+- **Approvals Before Destructive Actions**: harijiPA now pauses and asks you first before running a tool that deletes, sends, or overwrites something, and remembers the per-tool permissions you set.
+- **Device Bridge**: A secure local bridge lets harijiPA reach MCP servers and files on your own machine, so it can work with what's actually on your computer.
+- **Documents Read In-House**: Text-based PDFs, plus DOCX, XLSX, PPTX, and CSV files, are now extracted on our own servers rather than sent to a cloud parser, so attachments process faster. Scanned and image-based PDFs are the exception — they still go to a third-party OCR service, because reading them requires it.
+- **Images and Screenshots**: harijiPA reads images natively, keeps the screenshots it takes, and can download files from a URL to work with them.
+- **Gmail Inbox Summary**: A dedicated tool summarizes your inbox, with cleaner email bodies so long threads read properly.
+- **Plans and Usage Limits**: Free accounts now have clear daily caps and Pro runs on cost-based limits, with usage tracked per turn instead of guessed.
+- **Upgrade From the Conversation**: Ask harijiPA to upgrade and it hands you a real checkout link for Pro, instead of pointing you at a pricing page.
+- **Ask About Your Own Billing**: harijiPA can now answer "am I on Pro?", what you pay, when you renew, and what you were recently charged, from your live subscription rather than a canned pricing link — it will never cancel, refund, or discount anything on its own.
+- **iMessage as a Platform**: Link your number and talk to harijiPA over iMessage like any other chat platform, included with Pro.
+- **A Faster Default Model**: DeepSeek V4 Flash 0731 is the new default model on every tier.
+- **Lifecycle Emails**: A new email engine sends onboarding and nurture sequences, built on a provider-agnostic email service.
+- **Better Workflow Creation**: Creating a workflow now runs through a structured pipeline that discovers the integrations it needs instead of guessing at them.
+
+### Improvements
+- **Model Failover That Holds Context**: Each turn resolves one model lane up front, so a provider failure now falls over cleanly without dropping your queued messages or a pending approval.
+- **Replies That Sound Less Like AI**: harijiPA's writing is scored against a list of AI tells — em dashes, the "it's not X, it's Y" construction — and the prompt no longer models the habits it tells the model to avoid.
+- **Fresher Trigger Catalog**: Every app trigger's schema and slug is back in sync with the live Composio catalog, so event-based workflows fire on the right shape of data, and removing a trigger that's already gone no longer errors.
+- **Dormant Workflows Pause Themselves**: A daily sweep pauses active workflows for accounts that have gone quiet, so nothing keeps firing in the background months after you stopped using it. They resume automatically the next time you log in.
+- **License**: harijiPA is licensed under the MIT License.
+
+### Bug Fixes
+- **Reminders Search**: Searching your reminders failed on every call; it works again.
+- **Email Triggers Don't Stampede**: A busy inbox now batches into a single agent run instead of one run per message, which previously burned a day's usage in minutes.
+- **Quiet Background Runs**: Scheduled workflow runs no longer email you about hitting a limit, and no longer run before you've finished onboarding.
+- **Workflow Reset**: Resetting a system workflow to its default now actually uses the new prompt instead of quietly running the old one.
+- **Reliable Scheduled Workflows**: Scheduled runs reschedule correctly and no longer fail on tool results that couldn't be serialized.
+- **Failed Runs Are Reported as Failed**: A workflow run that errored used to be recorded as a success, which meant broken workflows kept firing forever instead of being retired.
+- **No More Stray Markers in Replies**: The internal marker harijiPA uses to split a long answer into separate messages sometimes reached you as literal text; every outbound path now runs through one parser.
+- **The Worker Acts on What You Asked**: Longer tasks are handed to the background agent using your original wording, instead of a paraphrase that could drift from the request.
+- **Unconnected Integrations**: Asking about an app you haven't connected now returns a clear message instead of an error.
+- **Calendars With Special Characters**: Calendar and event IDs are URL-encoded everywhere, fixing 404s on calendars whose IDs contain special characters.
+- **Sandbox Resume**: Resuming a code sandbox that had been evicted no longer 404s.
+- **Memory Hygiene**: A memory is only retired when a newer one genuinely restates it, so facts about you stop disappearing.
+- **No Internal Paths in Replies**: harijiPA no longer leaks internal server file paths into its answers.
+- **Platform Results Are Continuable**: Results delivered to a linked platform are now recorded in the conversation, so you can reply and keep going.
+- **Security Fixes**: Audited SSRF, IDOR, auth, and webhook findings across the codebase were remediated, along with 192 of 196 outstanding dependency advisories.
+
+### Performance
+- **Cheaper, Faster Turns**: The prompt prefix is now stable across a conversation, so follow-up turns hit the provider's cache instead of re-paying for the whole history.
+- **Leaner Tool Results**: Large tool outputs are compacted into a digest before they reach the model, keeping long tool chains fast.
+- **Long Conversations Stay Light**: Saved conversation state no longer stacks a fresh copy of the system prompt on every run, which had been quietly growing the cost of every follow-up.
+- **Steadier Memory Search**: Embedding and vector writes are now bounded, fixing the file-handle exhaustion that could stall memory lookups under load.
+
+### Infrastructure
+- **Safer Deploys**: Every build now gets a permanent tag, so rolling back means returning to an exact known-good version. If a build never makes it to production, we get alerted instead of never noticing.
+- **A Faster CI Gate**: Checks on a pull request dropped from 13.4 to 8.9 minutes. Five of them had been quietly measuring an easier thing than they claimed to; they now measure the real one.
+- **One Branch**: The `develop` branch is gone. Everything merges straight to `master`.
+- **Silenced Warnings Have to Explain Themselves**: Every ignored lint or type error now records why it's there, and the cleanup removed all the stale ones nobody could account for.
+- **Everything Logs the Same Way**: API, bots, and background workers now share one logging format, and the alerts were rewritten so that when one fires, it says what actually broke.
+- **Tests That Run the Real Agent**: We can now drive the agent end to end and get the same result every time, so tests exercise real behaviour instead of stand-ins.
+- **A Typed Database Layer**: All 33 collections go through typed code now, and model pricing moved into the codebase instead of a table that could quietly drift out of date.
+- **Easier Self-Hosting**: Simpler local setup, a configurable sandbox region for EU deployments, and one identity for all secrets.
+
+### Documentation
+- **Privacy Policy and Terms**: Both rewritten from scratch to describe what harijiPA actually stores, processes, and shares.
+
+## [Web v0.23.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.23.0)
+
+### Features
+- **A New Marketing Site**: The homepage, navbar, footer, pricing page, and product demos were rebuilt from scratch.
+- **Explore Workflows, Redesigned**: A curated set of starter workflows with their own icons and cards, so there's something to run on day one.
+- **Pick Your Apps During Onboarding**: Onboarding now asks which integrations you use and suggests workflows built from them, instead of starting you on an empty page.
+- **Workflows Tell You What They Need**: Turning on a workflow whose steps need an app you haven't connected now explains which one is missing, rather than activating and failing later.
+- **A Better Composer**: The character limit is gone, pasted images become attachments, and you can upload files directly from the composer.
+- **Clearer Pricing**: Plan features show the platforms they cover inline, iMessage is marked as Pro, and the yearly plan gives two months free.
+- **Founder's Letter**: A letter from the founder with an early-bird discount for the first users.
+
+### Bug Fixes
+- **Failures Are Visible**: When the model fails, the chat now says so instead of stalling, and it stops piling retry on retry.
+- **Notifications**: The notification list honours its limit, drops dead routes, and runs off one hook instead of two that disagreed.
+- **Workflow Icons**: Cards now render the icon you picked for a workflow.
+- **Canvas Documents**: The canvas document viewer 404'd on every open; it loads again.
+- **Landing Pages**: Fixed an infinite prefetch loop and a navbar hydration mismatch on production landing pages.
+- **Recovering From Stale Assets**: A deploy mid-session no longer leaves you on a broken route — the app reloads the route instead.
+- **Private Browsing**: When the browser refuses to open the local database the chat history is cached in — a private window, or hardened privacy settings — that layer quietly turns itself off instead of breaking the page.
+- **Search Listings**: Page titles are single-brand, utility pages are noindexed, and the sitemap reports honest signals.
+- **Texting harijiPA on a Non-Apple Device**: The iMessage page now shows the number to text instead of a deep link only Apple devices could open.
+
+### Infrastructure
+- **Next.js 16.3 and TypeScript 7**: The web app moved to Next.js 16.3 and onto TypeScript 7's new native compiler, which made builds and type-checking noticeably faster.
+- **One Deploy Path**: Removed the leftover Vercel setup, and a change that touches both the backend and the web app now ships them together instead of one at a time.
+- **Cleaner Error Reports**: Crashes caused by browser extensions no longer show up as harijiPA errors, so what's left is actually ours.
+
+## [Mobile v0.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.8.0)
+
+### Features
+- **The Full Tool Chain on Mobile**: Streaming now shows the same tool chain the web app does, including subagent activity and approval prompts you can answer from your phone.
+
+### Bug Fixes
+- **Chat Streaming and Sync**: Fixed streaming correctness, brought markdown rendering to parity with the web app, and repaired conversation sync so threads match across devices.
+
+## [Desktop v0.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.6.0)
+
+### Features
+- **Attachments and Inbox Tools**: The desktop app picks up local document extraction and the Gmail inbox summary alongside the rest of the apps.
+
+### Bug Fixes
+- **Links Open Where They Should**: A link to another site now opens in your normal browser instead of taking over the app window, and links using a non-web scheme are refused rather than handed to the operating system.
+- **Security Fixes**: Picked up the monorepo-wide security and dependency remediations.
+
+## [Bots v1.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.6.0)
+
+### Features
+- **iMessage**: harijiPA is now available on iMessage for Pro users, joining Discord, Slack, Telegram, and WhatsApp.
+
+### Bug Fixes
+- **Whole Replies, Every Time**: Long answers are no longer truncated or split into lost bubbles — every platform now uses one message splitter.
+- **Long Turns Stay Connected**: The bot connection survives a slow turn behind a proxy instead of dropping the reply.
+- **Usage Counts Everywhere**: Messages sent through a bot now count against your plan the same way web chat does, and hitting the limit hands you a working upgrade link instead of telling you to go find the web app.
+- **Fewer Dropped Turns**: Fixed an authentication mismatch that made almost every bot message retry before it went through.
+
+### Infrastructure
+- **Every Bot Ships Like a Real Service**: All the bots, iMessage included, now release under exact version tags a deploy can pin to.
+- **A Dead Bot Gets Noticed**: The iMessage bot is health-checked like the others, so if it goes down we hear about it before you do.
+
+## [CLI v0.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.5.0)
+
+### Features
+- **Bridge Included**: The device bridge now ships inside the published CLI, and the device pairing page was reworked so connecting your machine takes one step.
+
+</Update>
+
+<Update label="Jun 30, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+![harijiPA workflow builder](/images/changelog/release-jun-30-2026.webp)
+
+# The New Workflow Builder, Sturdier Agents & a Faster App
+
+A redesigned workflow builder leads this release. The agent is more reliable too — it now falls back to a default model when your chosen one fails, and fails over across multiple web-search providers — while the web app gains instant navigation, a refreshed generated-UI library, and a top-to-bottom overhaul of the chat bots.
+
+## [API v0.21.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.21.0)
+
+### Features
+- **Automatic Model Fallback**: If your selected model fails — for example a paid model that runs out of provider credits — harijiPA retries transient errors and then falls back to the default model, so the turn still completes instead of erroring out.
+- **Resilient Web Search**: Web search now fails over across multiple providers (Exa, SearXNG, Tavily, Brave, and DuckDuckGo), so it keeps working when one is rate-limited or down. Webpage fetching in production was also repaired.
+- **Workflow Results in Your Chats**: When a workflow finishes, its result now arrives as a real, continuable message in harijiPA's voice inside your linked platform conversations — not just a templated "workflow done" notification.
+- **Richer Marketplace Listings**: Publishing a custom integration now auto-generates tailored "What you can do", "How it works", and FAQ content instead of falling back to generic copy.
+- **Shorter Connect Links**: Integration connect links are now short, single-use codes on the branded domain instead of long token URLs.
+- **Per-Server MCP Icons**: MCP server icons now resolve per host, so servers that share a domain each get their own favicon.
+
+### Performance
+- **Faster Agent State**: Reworked conversation checkpoint storage to remove O(N²) growth, keeping long conversations fast.
+- **Faster Code Sandbox**: A more reliable sandbox file mount cut cold starts from roughly 76–104s to about 31s, and warm starts to about 2s.
+
+## [Web v0.22.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.22.0)
+
+### Features
+- **The New Workflow Builder**: A redesigned builder — describe a workflow in plain language, @-mention the apps it should use (Gmail, Google Calendar, Slack, and more appear as inline chips), and let "Improve with AI" turn it into runnable steps.
+- **Flexible Triggers**: Run a workflow yourself, on a schedule, or from an app event, each with its own settings card — which calendars to watch, how far ahead to run with preset or custom intervals, whether to include all-day events — plus a toggle to notify you when runs finish.
+- **Redesigned Generated UI**: Adopted the official OpenUI React component library, themed to harijiPA, so agent-generated charts, tables, and forms render consistently and support more layouts.
+- **Resume Checkout After Signup**: Picking a paid plan while logged out now sends you through signup and back into checkout, instead of showing an error.
+
+### Improvements
+- **Instant Navigation**: Upgraded to Next.js 16.2.9 with streaming loading states and per-section error boundaries, so pages load and transition faster.
+- **Marketplace Detail Pages**: Integration detail pages now show their curated content, correct tool names, and a cleaner layout.
+- **Smoother Publishing**: The publish dialog now closes immediately and takes you straight to your published integration, and stale connect parameters are cleared.
+
+### Bug Fixes
+- **Reliable Attachments**: Sending is now blocked until composer attachments finish uploading, so images are never dropped by sending mid-upload.
+- **Workflow Trigger Options**: Restored the trigger-option dropdowns in the workflow builder.
+- **Planning Header**: The chat planning header now shows an integration's name instead of its internal id.
+- **Readable Links**: Links inside your own chat bubbles are now legible.
+- **Notifications**: Fixed the notification tool's schema and UI.
+
+## [Desktop v0.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.5.0)
+
+### Bug Fixes
+- **Logout Routing**: Logging out now returns you to the desktop login screen instead of the landing page.
+
+## [Mobile v0.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.7.0)
+
+### Features
+- **Redesigned Generated UI**: The mobile app adopts the same official OpenUI React component library, themed to harijiPA, so agent-generated charts, tables, and forms render consistently on mobile.
+
+## [Bots v1.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.5.0)
+
+### Bug Fixes
+- **Cross-Platform Overhaul**: An end-to-end pass across Discord, Slack, Telegram, and WhatsApp improved markdown rendering, streaming, media handling, and account-linking. Notably, Discord DMs are no longer silently dropped after the bot restarts.
+
+</Update>
+
+<Update label="Jun 21, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+![harijiPA voice mode](/images/changelog/release-jun-21-2026.webp)
+
+# Voice Mode & Smarter Models
+
+You can now talk to harijiPA. Voice mode is a real-time, full-duplex conversation backed by LiveKit — harijiPA listens while you speak, answers out loud, and can do everything in a call that it can in a chat. Paid plans also move to a sharper model, and harijiPA now shows its thinking as it works.
+
+## [API v0.20.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.20.0)
+
+### Features
+
+- **Real-Time Voice Mode**: Talk to harijiPA in a live, full-duplex call powered by LiveKit. A dedicated voice worker bridges your audio to the same agent that runs text chat, so voice has the full toolset — harijiPA acknowledges right away, then narrates the answer as it works.
+- **Smarter Paid Model**: Paid plans now run on MiniMax M3 (free plans stay on Gemini), with reasoning enabled and provider routing hardened so tool calls and long answers stay reliable.
+- **Model Thinking in Chat**: harijiPA streams its reasoning alongside each step and shows it as a collapsible Thinking row inside the tool card, so you can see how it reached an answer.
+- **User Skills in Settings**: Create, edit, and manage your own skills from a dedicated settings page.
+
+### Bug Fixes
+
+- **MCP Connections**: Migrated OAuth to the official SDK with more reliable auth detection, dynamic registration, and a smoother post-connect flow, plus repaired marketplace data.
+- **Integrations**: Unified per-user cache invalidation so connected integrations are discovered consistently by the agent.
+- **Agent Reliability**: Clearer agent prompting for more reliable generated UI and result surfacing, with subagent conversation history now persisted across turns.
+- **Code Sandbox**: Repaired the sandbox lifecycle and native files API, and hardened the coding tools.
+- **Background Worker**: The ARQ worker now rides out JuiceFS stalls instead of wedging, and the embedding sidecar uses less memory.
+
+## [Web v0.21.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.21.0)
+
+### Features
+
+- **Voice Mode**: A new in-app voice experience with live transcription, token-by-token replies, and tool cards that render right inside the call.
+- **Voice Selection**: Pick from a library of 100+ voices with country and language filters, starred favorites, and preview-on-select. Swap voices live, mid-call, from the "Customise voice" popover.
+- **Model Thinking**: Reasoning now appears as collapsible Thinking rows in the unified tool card, at both the main and subagent level.
+- **Queue Your Next Message**: Send a follow-up while harijiPA is still replying and it waits in line — the composer's Send button morphs to Queue, and the queued message shows as pending until it's picked up.
+- **User Skills Management**: A settings page to manage your skills.
+
+### Bug Fixes
+
+- **Smoother Streaming**: Reworked chat markdown rendering to remove per-token re-render lag and keep long, streaming answers fast.
+- **Reliable Retry**: Retrying a message now works without a page reload.
+- **Responsive Landing & Pricing**: Landing and pricing pages now lay out correctly on smaller screens.
+- **Desktop Downloads**: Download buttons resolve straight to the latest desktop release.
+
+## [Desktop v0.4.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.4.0)
+
+### Features
+
+- **Hey harijiPA Wake Word**: Say "Hey harijiPA" to summon a Siri-style assistant popup and start talking without touching the keyboard.
+
+## [Mobile v0.6.1](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.6.1)
+
+### Bug Fixes
+
+- **Agent Reliability**: Picked up the clearer agent prompting for more reliable generated UI and result surfacing.
+
+## [Bots v1.4.1](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.4.1)
+
+### Bug Fixes
+
+- **WhatsApp Delivery**: Falls back to a template message whenever a free-form send fails, so replies still get through.
+
+</Update>
+
+<Update label="Jun 14, 2026" description="API, Web, CLI">
+
+![harijiPA memory graph](/images/changelog/release-jun-14-2026.webp)
+
+# A New Memory Engine
+
+harijiPA's memory now runs entirely on our own infrastructure. We replaced the third-party memory service with a custom engine built on Postgres, Chroma, and Redis with local embedding and reranking models, so what harijiPA learns about you never leaves our stack.
+
+## [API v0.19.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.19.0)
+
+### Features
+- **Local Memory Engine**: Rebuilt memory from the ground up as a fully local engine, replacing the previous cloud memory provider. Recall makes no external calls on the read path, so it is faster and more private.
+- **Four Kinds of Memory**: harijiPA now organizes what it learns into facts filed in folders, a dated journal of what happened over time, auto-maintained core documents about you, and an entity graph of the people, tools, and projects in your life. See the [memory guide](/guides/memory) for how each one works.
+- **Sharper Recall**: Hybrid semantic and keyword search with local reranking surfaces the right memory even when your request never names it directly.
+- **Memory Tools for the Agent**: harijiPA can search your memory, journal, and past conversations, and add, update, or forget specific facts on request, each shown inline as a card in chat.
+- **Conflict-Aware Updates**: When new information replaces something harijiPA already knew, it updates the fact and keeps a version history instead of piling up duplicates.
+
+## [Web v0.20.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.20.0)
+
+### Features
+- **Redesigned Memory Settings**: A new memory page with Folders, Documents, Graph, Journal, and All views, so you can see exactly what harijiPA knows and how it is organized.
+- **Entity Graph View**: Explore the network of people, tools, and projects harijiPA has connected, and jump from any node to the memories behind it.
+- **Memory Journal**: A collapsible, day-by-day timeline of what harijiPA recorded over time.
+- **Version History**: See how a memory changed across updates, and delete anything you don't want harijiPA to keep.
+- **Email Previews with Avatars**: Email addresses in chat now show the person's name and photo, pulled from your contacts.
+
+## [CLI v0.4.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.4.0)
+
+### Improvements
+- **Self-Hosted Memory**: Self-hosting now runs the local memory engine out of the box, with no external memory service to configure.
+
+</Update>
+
+<Update label="Jun 13, 2026" description="API, Web, Mobile, Bots, CLI">
+
+![harijiPA code sandbox](/images/changelog/release-jun-13-2026.webp)
+
+# Code Sandbox, Hey harijiPA Wake Word & Richer Bots
+
+## [API v0.18.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.18.0)
+
+### Features
+- **Code Sandbox**: Agents now run code in an isolated sandbox environment, making data analysis, scripting, and file generation safer and more reliable.
+- **Self-Managing Agent Workspace**: harijiPA maintains its own working files across a task, so multi-step work carries context from one step to the next.
+- **Notification Tools**: Agents can proactively send you notifications when something needs your attention.
+- **Agent-Generated Files**: harijiPA can create files during a task and deliver them straight to you, including over Discord, Slack, Telegram, and WhatsApp.
+- **harijiPA Self-Knowledge**: A dedicated subagent lets harijiPA answer questions about its own features and how to use them.
+- **Per-Integration Custom Instructions**: Add your own instructions to any connected integration to tailor how harijiPA uses it.
+- **Quick Actions and Community Workflows**: Refreshed quick actions plus a seeded set of community workflows to start from.
+
+### Bug Fixes
+- **Overdue Reminders**: Reminders that fell past due are now settled and re-armed correctly instead of being skipped.
+- **Disconnected Integrations**: Logged-in users are no longer shown a login prompt when an integration simply needs reconnecting.
+- **MCP Connections**: More resilient MCP sessions with transparent reconnects and instant OAuth.
+- **Web Research**: Prevented fabricated URLs in web search and improved deep research result quality.
+- **Workflows and Todos**: Fixes across workflow execution, recurrence, and tracked todos.
+- **Security**: Patched six high-confidence vulnerabilities found during a security audit.
+
+### Performance
+- **Lower Chat Cost**: Byte-stable prompt caching cut chat-stream input cost by roughly 46% with more accurate billing.
+- **Leaner Backend**: Reduced backend memory usage by dropping unused heavy dependencies.
+
+---
+
+
+## [Web v0.19.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.19.0)
+
+### Features
+- **What's New in the App**: A new sidebar card and settings timeline surface the latest release notes right inside harijiPA.
+- **Redesigned Chat**: A cleaner chat interface with less clutter and snappier interactions.
+- **Revamped Onboarding**: A rebuilt onboarding flow with a guided intelligence pipeline and a smoother card reveal sequence.
+- **Hey harijiPA Wake Word**: On-device "Hey harijiPA" detection so you can start a conversation hands-free.
+- **Todo Link Previews**: Links in todo titles now show inline favicons for quick context.
+- **Landing Page Overhaul**: Updated copy, navbar, pricing, comparison grid, and a live iPhone chat demo.
+
+### Bug Fixes
+- **Integration Reconnect**: Logged-in users no longer see a login modal when an integration needs reconnecting.
+- **Workflow Schedules**: Schedule chips on workflow cards now show times in your own timezone.
+- **Desktop Downloads**: Download links now always resolve to the latest desktop release.
+
+### Performance
+- **Faster Landing Page**: Largest Contentful Paint on the landing page dropped from about 6s to 0.47s.
+
+---
+
+
+## [Mobile v0.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.6.0)
+
+### Features
+- **Redesigned Chat**: The mobile chat interface picks up the same cleaner, faster redesign as the web app.
+- **Hey harijiPA Wake Word**: On-device "Hey harijiPA" detection for hands-free use on the go.
+- **Notification Tools and Agent Files**: harijiPA can send you proactive notifications and deliver generated files on mobile.
+
+### Bug Fixes
+- **Android Stability**: Fixed an audio playback crash on Android.
+
+---
+
+
+## [Bots v1.4.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.4.0)
+
+### Features
+- **Media and Voice on WhatsApp and Telegram**: Send and receive images and voice messages directly in your bot conversations.
+- **Agent-Generated Files**: Files harijiPA creates during a task are now delivered straight into your bot chat.
+- **Proactive Bot Messages**: Background tasks and notifications can reach you on your connected bot platforms.
+
+### Bug Fixes
+- **WhatsApp Polish**: A more reliable typing indicator and welcome message.
+- **Long Messages**: Long replies are split cleanly across multiple message bubbles.
+
+---
+
+
+## [CLI v0.3.1](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.3.1)
+
+### Bug Fixes
+- **Self-Hosting Reliability**: Fixes for self-host setup and non-interactive terminals, uncovered during end-to-end VM testing.
+
+</Update>
+
+<Update label="Apr 5, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+![Your AI inside WhatsApp](/images/changelog/release-apr-5-2026.webp)
+
+# WhatsApp Bot, MCP Apps Builder & Deep Research
+
+## [API v0.17.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.17.0)
+
+### Features
+- **WhatsApp Bot Integration**: Connect harijiPA to WhatsApp so you can chat with your agent directly from your phone's messaging app. See [bots overview](/bots/overview) for setup details.
+- **MCP Apps Builder**: Build and run custom [MCP-powered apps](/guides/adding-mcp-integrations) inside harijiPA conversations, letting agents render interactive UI components on the fly.
+- **Deep Research Tool**: Agents can now perform multi-step web research with source citations. Free-tier users get search fallbacks so everyone benefits.
+- **Artifacts**: Agents can generate and display rich content like documents, tables, and code in a dedicated panel alongside the conversation.
+- **Calendar Attendees and Google Meet**: Create calendar events with attendees and auto-generate Google Meet links, all from a single prompt.
+- **Custom Integration Context**: Integrations can now pull in relevant context automatically, giving agents better awareness when using your connected tools.
+- **Streaming Calendar Data**: Calendar information now streams to the frontend in real time, so you see results as they arrive instead of waiting for a full response.
+
+### Improvements
+- **Native Marketplace Integrations**: The [marketplace](/guides/marketplace) now highlights native integrations with dedicated cards, making them easier to discover and connect.
+
+### Bug Fixes
+- **Billing Address Country**: You can now edit the billing address country on the payments page.
+- **Backend Stability**: Resolved an issue that could cause brief service interruptions under heavy load.
+- **Web Crawl Reliability**: Improved timeout handling and batching when agents crawl web pages, reducing failures on large sites.
+- **MCP Connection Recovery**: MCP connections now automatically refresh expired tokens and display clear status messages when re-authentication is needed.
+- **Research Tool Caching**: Fixed caching and validation in the research tool so repeated queries return consistent results.
+
+### Performance
+- **Todos Performance**: Faster loading and smoother interactions across the [tasks and todos](/guides/tasks-todos) experience.
+
+---
+
+
+## [Web v0.18.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.18.0)
+
+### Features
+- **MCP Apps Builder**: Build and preview MCP-powered mini-apps directly in the chat interface.
+- **Artifacts Panel**: View agent-generated documents, code, and tables in a dedicated side panel.
+- **Workflow Toast Actions**: Workflow completion toasts now include an "Open" button so you can jump straight to the result.
+- **Status Banner**: A new banner alerts you to service status changes and scheduled maintenance.
+
+### Improvements
+- **Pricing Page Redesign**: Updated pricing page with clearer plan comparisons and streamlined checkout.
+- **Integration Sorting**: Integrations are now sorted more intuitively when searching in the marketplace.
+- **UI Animations and Responsiveness**: Smoother transitions and improved layout across screen sizes.
+
+### Bug Fixes
+- **Billing Address Country**: Country field on the billing address form is now editable.
+- **Todo Sidebar**: Fixed an issue where the sidebar would not close after deleting the last todo in a filtered view.
+- **Toast Overflow**: Long toast notification titles no longer overflow their container.
+
+### Performance
+- **Todos UX**: Significant speed improvements to the [tasks and todos](/guides/tasks-todos) view, including faster filtering and smoother animations.
+- **Frontend Load Times**: Reduced initial bundle size for faster page loads across the app.
+
+---
+
+
+## [Desktop v0.3.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.3.0)
+
+### Features
+- **Artifacts Support**: The [desktop app](/guides/desktop-app) now supports the new artifacts panel for viewing agent-generated content.
+
+### Bug Fixes
+- **Server URL Handling**: Fixed an edge case where the app could fail to connect when running outside the packaged environment.
+
+---
+
+
+## [Mobile v0.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.5.0)
+
+### Features
+- **WhatsApp Integration**: Chat with harijiPA on WhatsApp, bringing your agent to your favorite messaging app.
+
+### Performance
+- **Todos Performance**: Faster task loading and smoother scrolling in the mobile todos view.
+
+---
+
+
+## [Bots v1.3.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.3.0)
+
+### Features
+- **WhatsApp Bot**: harijiPA is now available on WhatsApp in addition to [Discord](/bots/discord), [Slack](/bots/slack), and [Telegram](/bots/telegram).
+
+---
+
+
+## [CLI v0.3.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.3.0)
+
+### Improvements
+- **Dependency Updates**: Updated internal dependencies for improved stability.
+
+</Update>
+
+<Update label="Feb 27, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+# System Workflows, Agent Skills & Desktop Auto-Updates
+
+## [API v0.16.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.16.0)
+
+### Features
+- **System Workflows for Gmail and Google Calendar**: Auto-created workflows when connecting Gmail or Google Calendar, delivering ready-to-use automations out of the box
+- **LangChain Middleware, VFS, and Skills**: New middleware layer for LangChain integrations, a virtual file system abstraction, and first-class skills support for agents
+- **Workflow Prompt and Description Split**: Display descriptions and execution prompts are now separate fields, giving users clearer context while preserving precise agent instructions
+- **Docker Image Optimization**: Slimmed down API images by pruning unused dependencies and improving layer caching
+
+### Bug Fixes
+- **Google OAuth Production Settings**: Added missing client ID and secret to ProductionSettings for Google OAuth flows
+- **Dockerfile Ownership and Permissions**: Corrected file ownership for the libs directory so setuptools can create package metadata
+- **Explore Workflow Payload Hardening**: Fixed payload handling for the description/prompt split in explore workflows
+- **Deployment Script Updates**: Improved service verification and environment setup in deployment configurations
+
+---
+
+
+## [Web v0.17.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.17.0)
+
+### Features
+- **Vercel Web Analytics**: Production usage tracking integrated into the Next.js frontend
+- **Cloudflare Deployment Support**: Added Wrangler configuration, SSR chunk analysis scripts, and deploy/preview commands for Cloudflare Pages
+- **Server API Base URL Centralization**: Consistent API base URL handling across all server components via a shared utility and new provider architecture
+- **OAuth Success Toast**: Reintroduced global OAuth success notifications for a smoother post-auth experience
+
+### Bug Fixes
+- **LazyMotionProvider for Animations**: Wrapped Navbar and main content in a lazy-loaded Framer Motion provider, reducing initial bundle size
+- **SEO Consolidation**: Unified crawl and index signals across all pages, removing SEO drift and conflicting directives
+- **Icon Consistency in Calendar**: Replaced ad-hoc icon components with the standard Chevron component in Calendar and DateTimePicker
+- **Base URL Refactor**: Migrated all base URL references to use siteConfig for consistency across environments
+
+---
+
+
+## [Desktop v0.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.2.0)
+
+### Features
+- **Deep Linking**: Protocol handler registration enables opening harijiPA links directly in the desktop app
+- **Branded Splash Screen**: New splash screen with refined appearance during app startup
+- **Auto-Updater**: Built-in automatic update support keeps the desktop app current without manual downloads
+- **Modular Window Management**: Refactored window lifecycle into a modular architecture for better maintainability
+
+### Bug Fixes
+- **Server Shutdown Reliability**: Fixed graceful shutdown behavior and refined login UI styling
+- **Safer Protocol Registration on Linux**: Replaced execSync with spawnSync to prevent shell injection during protocol handler setup
+
+---
+
+
+## [Mobile v0.4.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.4.0)
+
+### Features
+- **LangChain Middleware and Skills Support**: Mobile app now benefits from the shared LangChain middleware layer, VFS abstraction, and agent skills system
+- **Dependency Updates**: Updated package dependencies for improved stability and compatibility
+
+---
+
+
+## [Bots v1.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.2.0)
+
+### Improvements
+- **Docker Image Optimization**: Slimmed down bot container images with pruned dependencies and improved layer caching
+- **Dockerfile Permissions Fix**: Corrected file ownership and permissions for better runtime access
+
+---
+
+
+## [CLI v0.2.1](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.2.1)
+
+### Bug Fixes
+- **Dependency Updates**: Updated package dependencies and aligned with new Cloudflare configuration
+
+</Update>
+
+<Update label="Feb 23, 2026" description="API, Web, Bots, CLI">
+
+![Discord, Slack, Telegram, and WhatsApp](/images/changelog/release-feb-23-2026.webp)
+
+# Discord, Slack, Telegram Bots & CLI Setup
+
+## [API v0.15.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.15.0)
+
+### Features
+- **Bot Platform Endpoints**: Comprehensive API endpoints for bot platform integration, supporting Discord, Slack, and Telegram authentication and messaging
+- **Streaming Keepalives and Retries**: Server-sent keepalive events and client-side retry logic for transient streaming errors, with adjusted timeout thresholds
+- **Multi-Channel Notifications**: Push notifications to Telegram and Discord channels, letting harijiPA proactively reach users on their preferred platform
+- **Secure Platform Linking**: Token-based platform linking flow with WorkOS SSO return URL handling, enabling users to connect bot accounts to their harijiPA identity
+- **Bot API Key Authentication**: Dedicated middleware for bot API key auth, isolating bot traffic from user session auth
+- **Integration Status in Responses**: API responses now include integration connection status, surfaced in bot settings UI
+
+### Bug Fixes
+- **User ID Fallback**: Added user ID fallback from metadata in handoff and retrieval nodes, preventing orphaned conversations
+- **Subagent Web Search**: Resolved KeyError in subagent web search tool and OpenRouter credit handling
+- **MCP OAuth Validation**: Raises a clear error when OAuth tokens are missing in the MCP client instead of failing silently
+
+### Performance
+- **Agent Flow Latency**: Optimized agent execution flow to reduce tool-calling latency across all agent nodes
+
+---
+
+
+## [Web v0.16.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.16.0)
+
+### Features
+- **Bots Landing Page**: Dedicated landing page introducing harijiPA bots with platform highlights, setup instructions, and invite links for Discord, Slack, and Telegram
+- **Discord Bot Landing Page**: Standalone page for the Discord bot with feature overview and one-click server invite
+- **Platform Linking UI**: New settings panel where users can link and manage their Discord, Slack, and Telegram accounts
+- **Docs Structure and Styling**: Overhauled documentation site with improved navigation hierarchy, component styling, and content organization
+- **CLI Installation Page**: Dedicated page walking users through CLI installation and first-run setup
+- **Multi-Channel Notification Settings**: UI for configuring which platforms receive proactive notifications from harijiPA
+
+### Bug Fixes
+- **Bot Deployment Audit**: Fixed deployment, security, and functional issues uncovered during the comprehensive bot audit
+- **CLI Polish**: Minor UX improvements to CLI-related pages and documentation flows
+
+---
+
+
+## [Bots v1.1.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.1.0)
+
+### Features
+- **Discord Bot**: Full-featured Discord bot with slash commands, DM support, context menu commands, rotating presence status, and a welcome message for new DM conversations
+- **Slack Bot**: Slack integration with threaded conversations, streaming responses, and workspace-level authentication
+- **Telegram Bot**: Telegram bot with serialized message updates, Markdown parsing, and streaming message break handling
+- **Streaming Responses**: Real-time streamed replies across all three platforms with dynamic message editing and new-message-break logic for long responses
+- **Platform Linking**: Secure account linking from any bot to a harijiPA account using one-time link tokens and SSO
+- **Help and Settings Commands**: `/help` and `/settings` slash commands displaying available actions and current configuration per platform
+- **Stop and Unlink Commands**: `/stop` to end the current conversation and `/unlink` to disconnect a bot account from harijiPA
+- **New Command**: `/new` command to start a fresh conversation without carrying prior context
+- **Centralized Bot Configuration**: Unified configuration with Infisical secret injection across all three bots
+- **Nx and CI Integration**: All bots integrated into the Nx workspace, CI pipeline, and release system with per-bot Docker builds
+- **E2E Test Package**: Dedicated end-to-end test package for cross-bot integration testing
+
+### Bug Fixes
+- **Public Context Restriction**: Bots now restrict context to public information only, stripping mentions and enforcing rate limit feedback
+- **Security and Deployment Audit**: Comprehensive fixes for deployment scripts, authentication flows, and functional regressions across all three bots
+- **Discord Timeout Fix**: Resolved timeout issues in Discord bot responses by deferring long-running interactions
+- **Streaming Thinking Removal**: Removed visible "thinking..." indicator from Discord streaming responses
+- **Docker Image Tags**: Fixed missing image tags and corrected Docker build commands for all three bot images
+
+---
+
+
+## [CLI v0.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/cli-v0.2.0)
+
+### Features
+- **Init Command**: Guided initialization flow that clones the repo, installs dependencies, configures environment variables, and starts services
+- **Status Command**: Real-time dashboard showing running services, ports, and health status
+- **Stop Command**: Graceful shutdown of all harijiPA services with cleanup
+- **Branch Selection**: `--branch` flag on `init` to clone a specific Git branch for development or testing
+- **Docker Support**: Full Docker Compose integration with prerequisite checks, detailed error messages, and service management
+- **Port Conflict Detection**: Automatic port availability checks during init with clear conflict resolution guidance
+- **Logging Dashboard**: Live log streaming UI during service startup with per-service filtering
+- **Post-Start Health Verification**: Automatic health checks after startup to confirm all services are responding
+- **npm Distribution**: Migrated packaging from Bun to npm for broader compatibility and simpler installation
+
+### Bug Fixes
+- **Graceful Shutdown**: Added SIGINT and SIGTERM handlers across all commands to prevent orphaned processes
+- **Input Timeout**: Optional timeout on interactive prompts to prevent infinite hangs in CI or unattended runs
+- **Port Validation**: Port numbers are now validated to the 1-65535 range before use
+- **Windows PATH Detection**: Multi-package-manager PATH detection and Windows support for cross-platform compatibility
+- **Log Buffer Memory**: Extracted log buffer sizes to shared constants, reducing memory pressure in long-running sessions
+- **React Key Stability**: Improved LogWindow component key stability to reduce unnecessary re-renders during streaming
+
+</Update>
+
+<Update label="Feb 20, 2026" description="Bots, CLI">
+
+![harijiPA CLI setup](/images/changelog/release-feb-20-2026.webp)
+
+# Initial Bots & CLI Release
+
+## [Bots v1.0.0](https://github.com/theexperiencecompany/gaia/compare/bots-v1.0.0...bots-v1.1.0)
+
+### Infrastructure
+- **Shared Adapter Pattern**: `BaseBotAdapter` in `@gaia/shared` establishing the unified command dispatch system, harijiPA API client, and platform-agnostic `RichMessageTarget` interface used by all three bots
+- **Bot API Key Authentication**: Dedicated middleware for authenticating bot-to-API requests independently from user session auth
+- **Nx Monorepo Integration**: All three bot packages integrated into the Nx workspace with build, lint, type-check, and release targets
+- **Docker Support**: Dockerfiles for each bot for containerized deployment alongside the rest of the harijiPA stack
+- **E2E Test Package**: Dedicated `bots-e2e` test package with Vitest infrastructure for cross-bot integration testing
+
+---
+
+
+## [CLI v0.1.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.1.15...cli-v0.2.0)
+
+### Features
+- **Core Commands**: `init`, `setup`, `start`, `stop`, `status`, and `logs` commands covering the full self-hosting lifecycle
+- **Interactive Terminal UI**: Built with Ink (React-in-terminal) for a rich, step-by-step setup experience with live progress display
+- **Docker Compose Integration**: Full service orchestration via Docker Compose with prerequisite validation and detailed error messages
+- **Self-Host and Developer Modes**: `start` supports both a full self-hosted stack and a developer mode that runs only infrastructure services locally
+- **`--branch` Flag**: Clone a specific Git branch during `init` for development or testing against unreleased code
+- **npm Distribution**: Published to npm as `@heygaia/cli`, installable via `npx` or a `curl` install script
+
+</Update>
+
+<Update label="Feb 16, 2026" description="API, Web, Mobile, Desktop">
+
+# Workflow History, Analytics & Automated Creation
+
+## [API v0.14.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.14.0)
+
+### Features
+- **PostHog analytics** unified across frontend and backend for end-to-end event tracking
+- **Automatic workflow creation** lets harijiPA generate workflows from natural language descriptions
+- **Execution history** tracking and storage for all workflow runs
+- **MCP orchestration overhaul** with improved tool indexing, namespace normalization, and integration cleanup
+- **Pricing update** reflecting the new $30/month tier with adjusted usage limits
+
+### Bug Fixes
+- **Webhook idempotency** for DodoPayments, preventing duplicate processing of already-handled events
+- **Timezone-aware scheduled tasks** that reschedule past-due jobs instead of triggering Redis PSETEX errors
+- **MCP namespace normalization** resolving schema breakage and connection failures with PostHog and Twitter integrations
+- **Integration sidebar** fixes for display names and MCP-related rendering issues
+
+---
+
+
+## [Web v0.15.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.15.0)
+
+### Features
+- **Interactive demo sections** on the landing page showcasing chat and workflow capabilities with live animations
+- **Deep linking** via query parameters, enabling direct navigation to specific views from external links
+- **FAQ structured data** and SEO enhancements for improved search discoverability
+- **Execution history UI** displaying workflow run status, timing, and output details
+- **Blog and manifesto updates** for the "Tool Calling Works" post with minor landing page improvements
+
+### Bug Fixes
+- **Sidebar layout** adjusted for improved responsiveness across screen sizes
+- **User reference** resolution fix preventing broken profile lookups
+
+---
+
+
+## [Mobile v0.3.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.3.0)
+
+### Features
+- **Automatic workflow creation** mirroring the web experience for on-the-go automation
+- **MCP tooling and execution history** support aligned with backend orchestration improvements
+
+---
+
+
+## [Desktop v0.1.1](https://github.com/theexperiencecompany/gaia/releases/tag/desktop-v0.1.1)
+
+### Bug Fixes
+- **Release workflow** updated to correctly handle desktop-v tags and extract version numbers during CI builds
+
+</Update>
+
+<Update label="Feb 1, 2026" description="API, Web">
+
+# Background Tasks & Streaming Tool Outputs
+
+## [API v0.13.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.13.0)
+
+### Features
+- **Background Task Management**: Overhauled background task lifecycle with improved scheduling, status tracking, and message persistence handling
+- **MCP Bearer Token Authentication**: Integrations that require bearer tokens can now be connected directly, bypassing the OAuth flow entirely
+- **Integration Suggestion Search**: Smarter word-based matching when suggesting integrations, filtering stopwords and searching across name, description, and category
+- **Optional Bot Configuration**: Bot platform keys [Discord, Slack, Telegram] are now optional in production settings, so the API starts cleanly without all bot tokens present
+
+### Bug Fixes
+- **Subagent Stream Cancellation**: Users can now cancel long-running subagent and executor streams mid-flight instead of waiting for completion
+- **Integration Auth Data Sync**: Mismatches between stored integration documents and MCP config for auth requirements are detected and auto-corrected
+- **Build Workflow Project Detection**: Fixed affected-project checks in CI and added missing project type to the API configuration
+
+---
+
+
+## [Web v0.14.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.14.0)
+
+### Features
+- **Animated Loading Indicator**: New chat loading component with Framer Motion transitions and a polished shine animation for better perceived responsiveness
+- **Tool Output Persistence**: Tool call outputs now stream to the frontend in real time and persist across page reloads
+
+### Bug Fixes
+- **Chat Message Ordering**: Assistant messages are timestamped 1 ms after the user message, guaranteeing correct chronological order in history
+- **Integration Connection Rollback**: Failed OAuth connections now roll back stored credentials and invalidate the cache instead of leaving stale state
+- **Model Picker Error Handling**: Selecting an unavailable model returns a structured upgrade-required error and reverts the picker to the previous selection
+
+</Update>
+
+<Update label="Jan 29, 2026" description="API, Web, Mobile">
+
+# Push Notifications, Voice Mode & MCP Marketplace
+
+## [API v0.12.1](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.12.1)
+
+### Features
+- **Voice Agent** added as a new monorepo app with shared Python and TypeScript libraries for real-time voice processing
+- **Discord, Slack, and Telegram bots** introduced with initial implementations and supporting API endpoints
+- **MCP Marketplace** with public integrations page for discovering and connecting third-party tools
+- **Push notifications** backend with device token registration, deregistration, validation, and per-device limit enforcement
+- **WebSocket notifications** with secure authentication via subprotocols for real-time event delivery
+- **Bearer token authentication** for mobile clients with configurable WorkOS redirect URIs
+- **Memory prompt optimization** for improved agent recall and context management
+- **System prompt management node** replacing message deletion, preserving memory messages across agent graph hooks
+
+### Bug Fixes
+- Fixed streaming issues causing dropped or duplicated messages
+- Resolved "no tool results" error when agent tools returned empty responses
+- Fixed mobile redirect URI to use settings configuration instead of hardcoded values
+- Temporarily disabled auto-loading of tools in production to prevent startup failures
+
+---
+
+
+## [Web v0.13.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.13.0)
+
+### Features
+- **Real-time notifications** via WebSocket with notification provider, permission prompts, and in-app notification center
+- **MCP Marketplace page** for browsing and enabling public integrations directly from the dashboard
+- **Retry message** action allowing users to regenerate a failed or unsatisfactory assistant response
+- **Voice mode improvements** including chat description auto-generated in the sidebar when a conversation starts in voice mode
+- **WaveSpinnerSquare** animation component for richer loading states during voice interactions
+- **Memory prompt optimization** for more accurate and relevant agent recall in conversations
+
+### Bug Fixes
+- Fixed duplicate voice messages caused by race condition on call end
+- Resolved audio bar visualizer sensitivity bug producing erratic waveform rendering
+- Fixed streaming issues causing incomplete or stalled message delivery
+
+---
+
+
+## [Mobile v0.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.2.0)
+
+### Features
+- **Chat streaming** with SSE client integration for real-time message delivery on mobile
+- **Push notifications** with Firebase Cloud Messaging, custom notification sound, and device token lifecycle management
+- **Real-time WebSocket notifications** with secure subprotocol-based authentication
+- **Tool data cards** and interactive follow-up actions rendered inline within chat messages
+- **Bearer token authentication** replacing cookie-based auth for native mobile sessions
+- **Zustand state management** integrated across the app for consistent global state
+- **Settings sheet** with redesigned chat UI components and styling utilities
+- **Connect drawer** for quick access to integrations from the chat input
+- **Chat history** with dynamic loading, multi-part message support, and progress indicators
+- **Playful AI thinking messages** with animated loading states in chat bubbles
+- **App logo and splash screen** updated to new branding
+
+### Bug Fixes
+- Fixed page stacking when selecting chats by using navigation replacement instead of push
+- Improved push notification token management and error handling
+- Resolved audio bar visualizer sensitivity bug
+
+</Update>

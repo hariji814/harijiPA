@@ -1,0 +1,57 @@
+---
+title: "Using harijiPA on WhatsApp"
+sidebarTitle: "On WhatsApp"
+description: "Text harijiPA like you'd text a friend, voice notes, photos, and plain language included"
+icon: "/images/icons/whatsapp.webp"
+---
+
+import { Chat } from "/snippets/chat-bubbles.jsx";
+import { PlatformDemo } from "/snippets/platform-demos.jsx";
+
+Text harijiPA on WhatsApp in plain language, with voice notes, photos, and documents.
+
+<PlatformDemo platform="whatsapp" />
+
+## Get started
+
+<Steps>
+  <Step title="Open a chat">
+    Message harijiPA at [wa.me/12038429512](https://wa.me/12038429512).
+  </Step>
+
+  <Step title="Link your account">
+    Send `/auth`, tap the link, and sign in.
+
+    ```
+    /auth
+    ```
+  </Step>
+
+  <Step title="Just type">
+    No command prefix needed.
+
+    <Chat
+      messages={[
+        { from: "user", text: "Add \"renew passport\" to my todos for next week" },
+        { from: "gaia", text: "Added to your todos, due next week." },
+      ]}
+    />
+  </Step>
+</Steps>
+
+Commands work too. See the [Bot Commands Reference](/bots/commands).
+
+## Voice notes and files
+
+- **Voice notes** are transcribed and treated as your message. Notes over 25 MB can't be transcribed.
+- **Photos and documents** are uploaded so you can ask about them.
+- **Videos and stickers** aren't supported.
+
+## Good to know
+
+- Replies arrive as whole messages, not streamed. That's how the WhatsApp API works.
+- Messages cap at 4,096 characters.
+- Send `/new` when you switch topics.
+- If harijiPA doesn't respond, send `/status`. If your link expired, send `/auth` again.
+
+Running your own bot? See [WhatsApp Bot Development](/bots/whatsapp).

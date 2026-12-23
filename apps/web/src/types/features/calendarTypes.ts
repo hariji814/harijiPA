@@ -1,0 +1,140 @@
+// Recurrence types for calendar events
+export type RecurrenceFrequency = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+
+import type {
+  EventCreateRequest,
+  GoogleCalendarEventDateTime,
+  GoogleCalendarEventResource,
+  GoogleCalendarPerson,
+  RecurrenceData,
+} from "@shared/api/generated";
+
+export type { RecurrenceData, RecurrenceRule } from "@shared/api/generated";
+
+import type { CalendarItem } from "@/types/api/calendarApiTypes";
+
+export interface CalendarCardProps {
+  event: GoogleCalendarEvent | CalendarEvent;
+  onClick: () => void;
+  calendars: CalendarItem[];
+}
+
+export interface CalendarChipProps {
+  calendar: CalendarItem;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}
+
+export interface CalendarSelectorProps {
+  calendars: CalendarItem[];
+  selectedCalendars: string[];
+  onCalendarSelect: (calendarId: string) => void;
+}
+
+export interface BirthdayProperties {
+  contact: string;
+  type: "birthday";
+}
+
+/**
+ * The API forwards Google's event resource verbatim and declares only the
+ * fields it reads itself (`GoogleCalendarEventResource`); the rest of Google's
+ * schema is what this interface describes. This is the one place that says so.
+ */
+export const asGoogleCalendarEvents = (
+  events: GoogleCalendarEventResource[],
+): GoogleCalendarEvent[] => events as unknown as GoogleCalendarEvent[];
+
+export const asGoogleCalendarEvent = (
+  event: GoogleCalendarEventResource,
+): GoogleCalendarEvent => event as unknown as GoogleCalendarEvent;
+
+export interface GoogleCalendarEvent {
+  kind: string;
+  etag: string;
+  id: string;
+  status: "confirmed" | "tentative" | "cancelled";
+  htmlLink: string;
+  created: string;
+  updated: string;
+  summary: string;
+  description: string;
+  creator: GoogleCalendarPerson;
+  organizer: GoogleCalendarPerson;
+  start: GoogleCalendarEventDateTime;
+  end: GoogleCalendarEventDateTime;
+  recurrence?: string[];
+  transparency?: "opaque" | "transparent";
+  backgroundColor?: string;
+  visibility?: "default" | "public" | "private";
+  iCalUID: string;
+  sequence: number;
+  reminders?: {
+    useDefault: boolean;
+  };
+  birthdayProperties?: BirthdayProperties;
+  eventType?:
+    | "default"
+    | "birthday"
+    | "outOfOffice"
+    | "reminder"
+    | "appointment"
+    | "meeting"
+    | "task"
+    | "holiday"
+    | "work"
+    | "travel"
+    | "sports"
+    | "concert"
+    | "party"
+    | "health"
+    | "study"
+    | "wedding";
+  calendarId?: string;
+  calendarTitle?: string;
+}
+
+export interface BaseEvent {
+  summary: string;
+  description: string;
+  index?: string | number;
+  organizer?: {
+    email?: string;
+  };
+  calendar_id?: string;
+  calendar_name?: string;
+  background_color?: string;
+  is_all_day?: boolean;
+  recurrence?: RecurrenceData;
+  attendees?: string[];
+  create_meeting_room?: boolean;
+}
+
+export interface TimedEvent extends BaseEvent {
+  start: string;
+  end: string;
+}
+
+export interface SingleTimeEvent extends BaseEvent {
+  time: string;
+}
+
+export type CalendarEvent = TimedEvent | SingleTimeEvent;
+
+/** `POST /calendar/event` body. */
+export type EventCreatePayload = EventCreateRequest;
+
+// Calendar types for conversation messages
+// Read-only: the create-event flow now runs through HIL approvals, but ~8 months
+// of stored conversations still restore this key, so old cards must still render.
+export type CalendarOptions = EventCreateRequest & {
+  calendar_name?: string;
+  background_color?: string;
+};
+
+export type {
+  CalendarDeleteOptions,
+  CalendarEditOptions,
+  CalendarFetchData,
+  CalendarListFetchData,
+} from "@shared/chat";

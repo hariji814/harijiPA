@@ -1,0 +1,63 @@
+import "../../../styles/marketing.css";
+import type { Metadata } from "next";
+import JsonLd from "@/components/seo/JsonLd";
+import BotsPage from "@/features/bots/components/BotsPage";
+import { BOTS_FAQS } from "@/features/bots/pageContent";
+import {
+  generateBreadcrumbSchema,
+  generateFAQSchema,
+  generatePageMetadata,
+  generateProductSchema,
+  generateWebPageSchema,
+  siteConfig,
+} from "@/lib/seo";
+
+export const metadata: Metadata = generatePageMetadata({
+  title: "harijiPA Bots for Telegram, Discord, Slack, and WhatsApp",
+  description:
+    "Chat with harijiPA on Discord, Telegram, Slack, WhatsApp, and iMessage. Delegate tasks, get answers, and run workflows, without leaving the apps you already use.",
+  path: "/bots",
+  keywords: [
+    "harijiPA bots",
+    "Discord bot",
+    "Telegram bot",
+    "Slack bot",
+    "WhatsApp bot",
+    "iMessage bot",
+    "AI assistant bot",
+    "harijiPA Discord",
+    "harijiPA Telegram",
+    "chat with AI",
+    "messaging bot",
+  ],
+});
+
+export default function Bots() {
+  const webPageSchema = generateWebPageSchema(
+    "harijiPA Bot Integrations",
+    "Chat with harijiPA on Discord, Telegram, Slack, WhatsApp, and iMessage.",
+    `${siteConfig.url}/bots`,
+    [
+      { name: "Home", url: siteConfig.url },
+      { name: "Bots", url: `${siteConfig.url}/bots` },
+    ],
+  );
+  const breadcrumbSchema = generateBreadcrumbSchema([
+    { name: "Home", url: siteConfig.url },
+    { name: "Bots", url: `${siteConfig.url}/bots` },
+  ]);
+
+  return (
+    <>
+      <JsonLd
+        data={[
+          webPageSchema,
+          breadcrumbSchema,
+          generateFAQSchema(BOTS_FAQS),
+          generateProductSchema(),
+        ]}
+      />
+      <BotsPage />
+    </>
+  );
+}

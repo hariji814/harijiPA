@@ -1,0 +1,69 @@
+{
+  "slug": "asana-trello",
+  "toolA": "Asana",
+  "toolASlug": "asana",
+  "toolB": "Trello",
+  "toolBSlug": "trello",
+  "tagline": "Migrate or sync tasks between Asana projects and Trello boards",
+  "metaTitle": "Asana + Trello Integration: Asana Tasks to Trello Cards",
+  "metaDescription": "Create Trello cards from new Asana tasks, sync card moves back to Asana, and migrate projects in bulk. harijiPA keeps tasks and boards in step. See the setup steps.",
+  "keywords": [
+    "Asana Trello integration",
+    "Asana Trello sync",
+    "migrate Asana to Trello",
+    "connect Asana and Trello",
+    "Asana Trello automation",
+    "task management sync"
+  ],
+  "intro": "The two tools approach project management differently — Asana with structured task hierarchies and timelines, Trello with visual Kanban boards — but many teams rely on both. Client-facing work might live on the boards for their simplicity while internal project tracking uses the more powerful features of the task hierarchy. Without automation, teams must update both tools manually, creating delays and inconsistencies.\n\nharijiPA connects them so tasks move between the two tools automatically. New tasks can become cards, card movements can update task statuses, and deadlines stay consistent across both tools. Teams can collaborate in their preferred interface while the underlying data stays unified.\n\nThis integration is ideal for agencies managing client boards in Trello while tracking internal project timelines in Asana, and for teams transitioning between the two tools who need a reliable migration path.",
+  "useCases": [
+    {
+      "title": "Create Trello cards from new Asana tasks",
+      "description": "When a task is added to a project, harijiPA automatically creates a corresponding card in the appropriate list, complete with the task title, description, due date, and assignee."
+    },
+    {
+      "title": "Sync Trello card moves back to Asana",
+      "description": "When a card moves from In Progress to Done, harijiPA marks the linked task as complete, keeping both tools consistent without requiring team members to update two systems."
+    },
+    {
+      "title": "Bulk migrate projects to boards",
+      "description": "harijiPA reads all tasks in a project and creates a fully populated board with lists mapped to sections, making platform transitions smooth and data-complete."
+    },
+    {
+      "title": "Deadline synchronization",
+      "description": "harijiPA monitors due dates in both tools and alerts the team when dates diverge, ensuring that deadline changes made in one tool are reflected in the other before they cause scheduling conflicts."
+    },
+    {
+      "title": "Client board updates from internal tracking",
+      "description": "When internal milestones are reached, harijiPA updates the corresponding card in the client-facing board, giving clients real-time progress visibility without exposing internal project details."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Authorize Asana and Trello in harijiPA",
+      "description": "Connect your Asana workspace and Trello account to harijiPA. harijiPA maps projects to boards and sections to lists based on your configuration."
+    },
+    {
+      "step": "Set sync direction and field mappings",
+      "description": "Choose whether to sync one-way or bidirectionally. Configure which fields carry over, title, description, due date, assignee, labels, between the two tools."
+    },
+    {
+      "step": "harijiPA automates the rest",
+      "description": "Once configured, harijiPA monitors both tools and propagates changes automatically, keeping tasks and cards consistent so your team always works from accurate data."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA sync subtasks to checklists?",
+      "answer": "Yes. harijiPA can convert subtasks into card checklists, preserving the hierarchical structure of your work items even though the two data models differ."
+    },
+    {
+      "question": "What happens to Asana custom fields when syncing to Trello?",
+      "answer": "Custom fields that have a card equivalent are mapped automatically. Fields without a direct counterpart are appended to the card description so no information is lost."
+    },
+    {
+      "question": "Is this suitable for a permanent sync or just a one-time migration?",
+      "answer": "Both. harijiPA supports ongoing bidirectional sync for teams running both tools in parallel, as well as one-time migration jobs for teams moving from one tool to the other in either direction."
+    }
+  ]
+}

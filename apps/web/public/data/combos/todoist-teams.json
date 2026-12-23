@@ -1,0 +1,73 @@
+{
+  "slug": "todoist-teams",
+  "toolA": "Todoist",
+  "toolASlug": "todoist",
+  "toolB": "Microsoft Teams",
+  "toolBSlug": "teams",
+  "tagline": "Surface Todoist tasks in Teams and capture action items from chats",
+  "metaTitle": "Todoist + Microsoft Teams Integration: Task Alerts in Teams",
+  "metaDescription": "Start each day knowing what is due. harijiPA sends a Todoist briefing and due-date alerts to Microsoft Teams and saves Teams messages as tasks. See the setup steps.",
+  "keywords": [
+    "Todoist Microsoft Teams integration",
+    "Todoist Teams automation",
+    "Teams task reminders",
+    "capture action items Teams",
+    "Todoist Teams workflow",
+    "connect Todoist and Teams"
+  ],
+  "intro": "Microsoft Teams is the communication backbone of millions of organizations, hosting everything from quick chat messages to full project discussions. But the action items that emerge from those conversations routinely disappear into the chat history, never making it to a task manager. Todoist users who rely on it for personal planning find themselves manually transcribing chat commitments into tasks — a slow, error-prone process that means many follow-ups simply never get captured.\n\nharijiPA bridges the two so your task manager and your team chat reinforce each other. Task reminders and deadline alerts surface as Teams notifications in the channels where your team is active. Conversely, when an action item surfaces in a message or meeting chat, harijiPA can capture it as a Todoist task with one command, preserving the original message as context.\n\nThis integration is particularly powerful in organizations that run on Microsoft 365, where chat is the daily hub but individual contributors want the simplicity of a dedicated task manager for personal planning. It removes the friction of switching between platforms while ensuring commitments made in chat always make it to the task list.",
+  "useCases": [
+    {
+      "title": "Task due-date alerts in Teams channels",
+      "description": "harijiPA sends a message to the relevant channel when a task deadline approaches, tagging the responsible person so the team is never surprised by a missed deadline."
+    },
+    {
+      "title": "Capture Teams messages as Todoist tasks",
+      "description": "Reply to any message with a harijiPA command or use a message action to convert it into a task without leaving the chat, with the message content, sender, and channel context preserved."
+    },
+    {
+      "title": "Morning task briefing",
+      "description": "harijiPA posts your due-today list as a personal message each morning so your day's priorities are visible right when you open your collaboration hub."
+    },
+    {
+      "title": "Meeting action item capture",
+      "description": "After a meeting, harijiPA processes the meeting transcript or chat log to identify action items and creates a task for each commitment made during the call."
+    },
+    {
+      "title": "Project progress updates",
+      "description": "When a project reaches a completion milestone, harijiPA posts a progress update to the designated channel so stakeholders are informed without a manual status message."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Todoist and Microsoft Teams to harijiPA",
+      "description": "Authenticate your account and add the harijiPA app to your Teams workspace. Your Microsoft 365 admin may need to approve the app installation."
+    },
+    {
+      "step": "Configure channels and notification rules",
+      "description": "Map projects to channels, set reminder lead times, and enable the message capture command so team members can start converting chat messages to tasks."
+    },
+    {
+      "step": "harijiPA keeps tasks and chat aligned",
+      "description": "harijiPA watches the task list for upcoming deadlines and the chat for capture triggers, posting alerts and creating tasks automatically so both stay current."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Does harijiPA require a Microsoft 365 admin to install?",
+      "answer": "Individual users can install harijiPA as a personal app without admin approval. For organization-wide deployment, an admin may need to approve the app in the admin center."
+    },
+    {
+      "question": "Can harijiPA post to both channels and personal chats?",
+      "answer": "Yes. harijiPA can send task alerts to shared channels for team-visible deadlines and to personal chats for private reminders."
+    },
+    {
+      "question": "Will harijiPA capture tasks from Teams meeting chats?",
+      "answer": "Yes. harijiPA monitors meeting chat threads and can extract action items from in-meeting messages, creating tasks after the meeting ends."
+    },
+    {
+      "question": "Does this work on mobile?",
+      "answer": "Yes. Since both apps have mobile versions and harijiPA operates server-side, the integration works regardless of which device you use to access the chat."
+    }
+  ]
+}

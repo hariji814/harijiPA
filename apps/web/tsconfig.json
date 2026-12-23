@@ -1,0 +1,42 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "disableSourceOfProjectReferenceRedirect": true,
+    "disableSolutionSearching": true,
+    "disableReferencedProjectLoad": true,
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@/src": ["./src/*"],
+      "@shared/*": ["../../libs/shared/ts/src/*"],
+      "@shared-assets/*": ["../../libs/shared/assets/*"],
+      "@icons": [
+        "./node_modules/@theexperiencecompany/gaia-icons/dist/solid-rounded"
+      ],
+      "@react-types/shared": [
+        "./node_modules/@react-types/shared/src/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    ".next/dev/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next",
+    "e2e",
+    "playwright.config.ts",
+    "playwright.selfhost.config.ts"
+  ]
+}

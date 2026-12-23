@@ -1,0 +1,62 @@
+---
+title: "Adding MCP Integrations"
+description: "Connect any MCP server and its tools become available in chat"
+icon: "puzzle-piece"
+---
+
+Connect any [Model Context Protocol](https://modelcontextprotocol.io/) server, and harijiPA picks its tools automatically when you ask.
+
+## Try asking for the app first
+
+Before you set up a server yourself, ask harijiPA for the app by name, for example "connect Splitwise". Many apps are available through harijiPA's Composio-backed catalog. harijiPA can add them for you and show a **Connect** button, so you don't need a server URL.
+
+If the app isn't available by name, connect a custom MCP server by its URL. harijiPA looks up the vendor's official MCP endpoint and asks for your approval before it connects. harijiPA never asks you to paste API keys into the chat. To set up a server yourself, use the form below.
+
+## Connect a server
+
+<Steps>
+  <Step title="Open the form">
+    On the **Integrations** page, click **New Integration** in the Custom section of the sidebar.
+
+    <Frame>
+      <img className="rounded-lg" src="/images/guides/integrations/create-custom-integration-modal.png" alt="New Integration modal with form fields for name, description, server URL, and API key" />
+    </Frame>
+  </Step>
+  <Step title="Fill it in">
+    | Field | Required | Description |
+    |---|---|---|
+    | **Name** | Yes | A display name, like "Notion MCP" |
+    | **Description** | No | What it does |
+    | **Server URL** | Yes | The MCP endpoint. Must start with `http://` or `https://` |
+    | **API Key / Bearer Token** | No | Only for servers that need a static key |
+  </Step>
+  <Step title="Click Create">
+    harijiPA detects the server's authentication and connects. For OAuth servers, approve access when redirected.
+  </Step>
+</Steps>
+
+harijiPA imports every tool the server exposes. Those tools work in chat right away.
+
+<Note>
+  If the connection fails, the integration is still saved. Retry from the Integrations page.
+</Note>
+
+## Authentication
+
+harijiPA works out the auth type from the URL.
+
+| Server uses      | What you do                                          |
+| ---------------- | ---------------------------------------------------- |
+| No auth          | Enter the URL.                                       |
+| A bearer token   | Enter the token in the API Key field.                |
+| OAuth 2.1        | Leave the API Key empty and approve access.          |
+
+Find servers in the [MCP server directory](https://github.com/modelcontextprotocol/servers).
+
+## Share it
+
+Want others to use your server? See [Publishing to the Marketplace](/guides/marketplace).
+
+## Related resources
+
+- [Key term: MCP (Model Context Protocol)](https://heygaia.io/learn/mcp-model-context-protocol)

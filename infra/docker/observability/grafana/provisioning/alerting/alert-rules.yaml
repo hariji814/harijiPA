@@ -1,0 +1,3250 @@
+apiVersion: 1
+
+# Grafana-managed alert rules. The contact point `slack-alerts` and the root
+# notification policy are provisioned alongside this file.
+#
+# All rules use the Prometheus datasource (uid: prometheus) with a reduce step
+# that compares the instant query result against the threshold. Conditions are
+# expressed with a math expression on the reduced value.
+#
+# ---------------------------------------------------------------------------
+# Authoring conventions — read before editing an annotation
+# ---------------------------------------------------------------------------
+# `title`       Plain-language name of what is wrong, not the metric. This is
+#               the Slack message title and the on-call's first read.
+# `summary`     One line: the measured value and the threshold it crossed. The
+#               probe/`up` rules (gaia-api-external-down) are the exception: their signal is binary
+#               (0/1) and they can fire on NoData where no value exists, so their
+#               summary is a static sentence rather than a measured value.
+# `description` What breaks for users, and the first thing to check. Both
+#               annotations render in Slack and email, summary first.
+# `runbook_url` https://internal.lab.heygaia.io/production/runbooks/<uid> — required
+#               on every rule. The page lives in the internal-docs repo at
+#               docs/production/runbooks/<uid>.mdx; a rule whose page does not
+#               exist yet is unfinished.
+#
+# Templating rules (all three were violated here before and fail *silently*):
+#
+#   1. Always use `$values.<ref>.Value`, never bare `$values.<ref>`.
+#      `$values.B` is a struct; piping it into humanize*/printf either errors
+#      or prints garbage. When an annotation template errors, Grafana keeps the
+#      raw `{{ ... }}` text as the annotation value — the broken template is
+#      what lands in Slack, with no error surfaced anywhere.
+#   2. Format every number. `{{ $values.B.Value }}` prints full float64
+#      precision (`1.3333333333333333`). Use `printf "%.2f"` for plain numbers,
+#      `humanizePercentage` for 0..1 ratios (it multiplies by 100 — do not use
+#      it on a value the PromQL already scaled by 100), `humanize1024` for
+#      bytes, `humanizeDuration` for seconds.
+#   3. Guard every `$values` reference with
+#      `{{ if $values.B }}…{{ else }}…{{ end }}`. On DatasourceError and NoData
+#      there is no `$values` at all, so `printf "%.2f"` renders the literal Go
+#      error `%!f(<nil>)` and `| humanizeDuration` fails outright, leaving the
+#      raw `{{ ... }}` in the Slack message — the summary breaks exactly when
+#      monitoring breaks. The guard is safe at a measured value of 0
+#      (`$values.B` is a struct, which Go templates always treat as true); it is
+#      falsy only when the ref is genuinely absent, because Grafana expands
+#      annotations with `missingkey=invalid`. The else-branch must say the rule
+#      could not be evaluated, not restate the threshold.
+#
+# `__dashboardUid__` + `__panelId__` are ANNOTATIONS, not top-level rule fields.
+# Grafana turns them into the Dashboard/Panel links in the notification. Written
+# as top-level `dashboardUid:`/`panelId:` they are silently dropped by file
+# provisioning and no link is ever rendered. Both are required: `__panelId__`
+# alone is inert, and `__dashboardUid__` alone aborts the whole alerting
+# provisioner at startup. `__panelId__` must be a quoted string.
+#
+# Only `sum(...)`-free expressions carry per-series labels. Rules that
+# aggregate with `sum()` collapse to a single unlabeled series, so
+# `$labels.instance` is empty there and must not be referenced.
+#
+# `$labels` needs the same guard as `$values`. On DatasourceError and NoData the
+# label set is gone too, so `{{ $labels.job }}` renders the literal string
+# `[no value]` — a rule that can reach an alerting state on those paths
+# (`noDataState`/`execErrState` of `Alerting`) would send "Prometheus can no
+# longer scrape [no value] at [no value]" during the exact outage it exists to
+# report. Put every `$labels` reference inside the `{{ if $values.B }}` branch;
+# `$values` and `$labels` are present and absent together.
+#
+# `execErrState` is `Error` on every rule that owns a distinct failure mode,
+# deliberately. With `Alerting`, a Prometheus outage makes each rule assert its
+# own subject has failed — "Prometheus has not been able to scrape gaia-api for 2
+# minutes" when the API is perfectly healthy and only the datasource is
+# unreachable. `Error` instead raises Grafana's `DatasourceError` alert, which
+# the first route in notification-policies.yaml collapses into a single
+# "monitoring is broken" message. One true statement beats N false ones.
+#
+# The exception is the cadvisor-, Redis- and RabbitMQ-derived rules —
+# gaia-container-restarts, gaia-container-oom, gaia-redis-memory,
+# gaia-redis-evictions, gaia-rabbitmq-no-consumers — which use `OK`. Their
+# datasource already has a dedicated owner: gaia-monitoring-target-down reports
+# a dead cadvisor, gaia-redis-down reports a dead Redis, and gaia-target-down
+# covers the rabbitmq scrape job, so a datasource error here is that owner's
+# alert, not a second copy of it.
+#
+# `noDataState` is a genuine per-rule judgement and is NOT uniform. NoData on a
+# probe or an `up` series means the target vanished, which is real and should
+# alert; NoData on a counter usually just means no traffic, which should not.
+# The exception is gaia-host-disk and gaia-host-inodes, which are `Alerting`:
+# their metrics are expected unconditionally on any real host, so NoData means
+# the rule's selector matches nothing (an unusual mount layout, or a filesystem
+# that does not report inodes) — a silent dead rule that `up{job="node"}` cannot
+# see. `for` absorbs an exporter restart.
+
+groups:
+  - orgId: 1
+    name: gaia-critical
+    folder: GAIA
+    interval: 1m
+    rules:
+      # 1. API 5xx rate >1% for 5m
+      - uid: gaia-api-5xx
+        title: API is returning server errors
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                100 * (
+                  sum(rate(http_requests_total{job="gaia-api", status=~"5..", handler!~"/metrics|/health.*|/favicon.ico"}[5m]))
+                  /
+                  clamp_min(sum(rate(http_requests_total{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico"}[5m])), 0.0001)
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.2f" $values.B.Value }}% of API requests are
+            failing with 5xx errors over the last 5 minutes (threshold
+            1%){{ else }}Unable to read the API 5xx error rate — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Every product surface goes through this API — web and desktop chat,
+            mobile, all five bots, and the voice agent. Users are seeing failed
+            sends, blank conversations and broken integrations. Check the API
+            Logs dashboard to find which handler is erroring, then the
+            application logs for the exception behind it.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-5xx
+          __dashboardUid__: gaia-api-prometheus
+          __panelId__: "2"
+        labels:
+          severity: critical
+          service: api
+
+      # 2. API p95 latency >1s for 10m. Streaming and long-running handlers are
+      # excluded: a chat stream, an SSE feed, a sandbox run and an upload last as
+      # long as their work, and they alone held p95 at the 10s top bucket. Chat
+      # slowness is the chat latency rules' to report. Under 100 requests in the
+      # window three slow ones move p95, so the rule says nothing below that.
+      - uid: gaia-api-p95-latency
+        title: API responses are slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events"}[15m])))
+                and on() (sum(increase(http_request_duration_seconds_count{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events"}[15m])) >= 100)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}API p95 response time is
+            {{ printf "%.2f" $values.B.Value }}s over the last 15 minutes (threshold
+            1s){{ else }}Unable to read the API p95 response time — this rule could not
+            be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            One request in twenty is taking over a second, so pages, lists and
+            settings load slowly across web, desktop and the bots. Chat streams,
+            the conversation event feed, sandbox runs and uploads are not counted
+            here; slow chat has its own alerts. Use the "Slowest Endpoints (p95)"
+            and "P95 Latency by Endpoint" panels to find which handler is
+            responsible before looking at database latency.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-p95-latency
+          __dashboardUid__: gaia-api-prometheus
+          __panelId__: "6"
+        labels:
+          severity: warning
+          service: api
+
+      # 3. RabbitMQ ready messages backlog >1000 for 5m
+      - uid: gaia-rabbitmq-backlog
+        title: Bot replies are piling up undelivered
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(rabbitmq_queue_messages_ready)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [1000] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} messages are queued in
+            RabbitMQ waiting to be delivered (threshold 1000){{ else }}Unable to read
+            the RabbitMQ queue depth — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            RabbitMQ carries outbound bot delivery on the durable
+            outbound.discord/slack/telegram/whatsapp queues. Assistant replies
+            have been generated but are not reaching users on those platforms.
+            This total is aggregated across queues — open the "Queue Depth by
+            Queue" panel to see which platform is stuck, then check whether that
+            bot's consumer is still connected.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-rabbitmq-backlog
+          __dashboardUid__: gaia-rabbitmq
+          __panelId__: "4"
+        labels:
+          severity: warning
+          service: rabbitmq
+
+      # 4. ARQ failed tasks >5 in 15m
+      - uid: gaia-arq-failures
+        title: Background jobs are failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(arq_task_total{status="error"}[15m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} background tasks
+            raised errors in the last 15 minutes (threshold 5){{ else }}Unable to read
+            the background task error count — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            These are the jobs that make GAIA proactive — reminder delivery,
+            workflow generation and execution, tracked-todo runs, Gmail-to-memory
+            ingestion and the housekeeping crons. Failures here are invisible to
+            users until something they scheduled never happens. The
+            "Task Rate by Name" panel breaks failures down by task_name.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-arq-failures
+          __dashboardUid__: gaia-arq-worker
+          __panelId__: "2"
+        labels:
+          severity: warning
+          service: api
+
+      # 5. Postgres connections >80% of max
+      - uid: gaia-postgres-connections
+        title: Postgres is running out of connections
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(pg_stat_activity_count{datname="langgraph"}) / on() pg_settings_max_connections
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.8] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Postgres is using
+            {{ $values.B.Value | humanizePercentage }} of its connection limit
+            (threshold 80%){{ else }}Unable to read Postgres connection usage — this
+            rule could not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            The langgraph database is the LangGraph checkpointer — it holds
+            conversation thread state. Once connections are exhausted new chat
+            turns cannot check one out and fall back to in-memory state, which
+            loses thread continuity. Check "Connections by State" for idle or
+            idle-in-transaction connections that are not being released.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-connections
+          __dashboardUid__: gaia-databases
+          __panelId__: "1"
+        labels:
+          severity: warning
+          service: postgres
+
+      # 7. Host disk root >85%
+      - uid: gaia-host-disk
+        title: Host disk is nearly full
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}) * 100
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+        # Alerting, deliberately: unlike the counter rules, this metric is
+        # expected unconditionally whenever node_exporter is healthy. NoData here
+        # means the root mountpoint selector matches nothing (an unusual host
+        # layout) — a silent blind spot `up{job="node"}` cannot see. Firing is
+        # the misconfiguration being surfaced, and the `for` absorbs an exporter
+        # restart.
+        noDataState: Alerting
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Host root filesystem is
+            {{ printf "%.1f" $values.B.Value }}% full (threshold 85%){{ else }}Unable to
+            read host root filesystem usage — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Every stateful volume shares this one disk — Postgres data, Redis,
+            RabbitMQ, 30 days of Prometheus history, Loki logs and the
+            cached embedding and voice models. Filling it takes down Postgres
+            writes, RabbitMQ persistence and log ingestion at the same time.
+            Prometheus retention and Loki are usually the largest reclaimable
+            consumers.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-host-disk
+          __dashboardUid__: gaia-host
+          __panelId__: "3"
+        labels:
+          severity: warning
+          service: host
+
+      # 8. Host memory >90% for 10m
+      - uid: gaia-host-memory
+        title: Host is running out of memory
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [90] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Host memory is {{ printf "%.1f" $values.B.Value }}% used
+            (threshold 90%){{ else }}Unable to read host memory usage — this rule could
+            not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Sustained memory pressure on the single production node is what
+            precedes kernel OOM kills and the Swarm restarts that follow them.
+            The largest limits on this box are the API at 4G and the voice
+            agent at 2G — check
+            "Memory Usage per Container" to see which one is growing.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-host-memory
+          __dashboardUid__: gaia-host
+          __panelId__: "2"
+        labels:
+          severity: warning
+          service: host
+
+      # 9. External API uptime (blackbox probe) failing for 2m
+      - uid: gaia-api-external-down
+        title: Public API is unreachable
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 120, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: probe_success{job="blackbox_api", instance="https://api.heygaia.io/health"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: https://api.heygaia.io/health has not returned 200 for 2 minutes
+          description: >-
+            This is the public entry point, so this is a full outage for web,
+            desktop, mobile, bots and voice. It fires for three different causes:
+            the API container being gone, TLS or the host nginx failing in front
+            of a healthy container, or the app returning 503 because event-loop
+            lag exceeded 2000ms. Compare against the "Internal Uptime" panel —
+            internal healthy plus external down means the edge is at fault, not
+            the app.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-external-down
+          __dashboardUid__: gaia-api-prometheus
+          __panelId__: "10"
+        labels:
+          severity: critical
+          notify: email
+          service: api
+          incident: availability
+
+  # Availability: a Prometheus scrape target being down means the container or
+  # its metrics endpoint is unreachable. This is the class of failure that went
+  # unnoticed when a background-job container crash-looped to 0/1 replicas — `up` goes to 0
+  # for a static target whose container is gone, so this rule now catches it.
+  - orgId: 1
+    name: gaia-availability
+    folder: GAIA
+    interval: 1m
+    rules:
+      # 10. Any core service target down for 2m (multi-dimensional: one alert
+      # instance per failing job). voice_agent is excluded because
+      # gaia-voice-agent-down owns it with its own copy. Every other job is covered
+      # by gaia-monitoring-target-down's negative regex, which lists this rule's
+      # jobs and that one, so each scrape job has exactly one owner.
+      - uid: gaia-target-down
+        title: A monitored service stopped responding
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: up{job=~"gaia-api|postgres|redis|jfs_meta_redis|rabbitmq"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 2m
+        annotations:
+          headline: >-
+            {{ if $values.B }}{{ $labels.job }} is not responding{{ else }}A monitored service stopped responding{{ end }}
+          summary: >-
+            {{ if $values.B }}Prometheus has not been able to scrape {{ $labels.job }}
+            ({{ $labels.instance }}) for 2 minutes{{ else }}Unable to read scrape target
+            health — this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            {{ if $values.B }}{{ if eq $labels.job "gaia-api" }}The API container is down, or
+            its /metrics endpoint is rejecting Prometheus. If "Public API is unreachable" is
+            in this thread too, users are affected; if not, only monitoring of the API is
+            blind.{{ else if eq $labels.job "rabbitmq" }}The message broker is down, so replies
+            to bot users are not being delivered.{{ else }}This is the metrics exporter beside
+            {{ $labels.job }}, not the database itself. The database may be healthy; its own
+            alert fires if it is not. Until the exporter is back, that database is
+            unmonitored.{{ end }}{{ else }}One of the API, the message broker or a database
+            exporter stopped answering Prometheus.{{ end }}
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-target-down
+          __dashboardUid__: gaia-overview
+          __panelId__: "5"
+        labels:
+          severity: critical
+          service: availability
+          incident: availability
+
+      # 12. A container in the stack is restarting repeatedly (crash loop).
+      #
+      # This rule previously read `changes(container_start_time_seconds{...}[15m])`
+      # and could never fire. Swarm does not restart a container in place — it
+      # creates a replacement task with a new id, so cadvisor's `name` label
+      # changes and every incarnation is a *separate* time series. Within one
+      # series `container_start_time_seconds` is a constant, so `changes()` over it
+      # is always 0. A crash loop produced N short-lived series each reporting 0,
+      # never one series reporting N: verified against Prometheus 3.1.0 with
+      # synthetic Swarm-named series, where a 5-restart loop returned 0 for all
+      # five. The rule written to catch a worker crash loop would have
+      # stayed silent through it.
+      #
+      # The fix counts distinct container incarnations per service instead of
+      # value changes per container: `last_over_time` materialises every series
+      # that existed anywhere in the window (not just the one alive right now),
+      # `label_replace` derives the stable Swarm service name from `name`
+      # (`<stack>_<service>.<slot>.<taskid>`), and `count by` collapses the
+      # incarnations onto it.
+      #
+      # `name` is used deliberately rather than
+      # `container_label_com_docker_swarm_service_name`. cadvisor v0.54.1 does
+      # default `--store_container_labels` to true, so that label is in fact
+      # exported today — but it disappears the moment anyone sets that flag to
+      # false, which is the standard fix for the container_env_* cardinality and
+      # secret-exposure problem the same default causes. The selector would then
+      # match nothing and, with noDataState OK, this rule would go silently blind
+      # again. `name` is cadvisor's own container alias, cannot be switched off,
+      # and is what every containers dashboard panel already keys on.
+      #
+      # The derived label must NOT be called `service`: this rule already carries
+      # `service: availability` in its labels block, Grafana lets rule labels win
+      # that collision, and the two crash-looping services would then produce
+      # label-identical instances and collapse into a single alert. Verified on
+      # Grafana 11.4.0 — `service` yields 1 alert instance for 2 failing services,
+      # `swarm_service` yields 2. The annotation's `$labels` comes from the query
+      # result, so `$labels.swarm_service` resolves either way.
+      #
+      # Threshold: measured baselines are 1 for a steady replicas:1 service, 2 for
+      # a normal `order: start-first` deploy (old and new task overlap in the
+      # window) and 3 for a deploy that Swarm then rolls back. >3 clears all
+      # three and still catches the 5-incarnation crash loop. Every service in
+      # docker-compose.prod.yml is replicas:1, so no service has a baseline above
+      # 1 — a multi-replica service would need this threshold revisited, because
+      # its baseline is its replica count.
+      - uid: gaia-container-restarts
+        title: A container is restarting repeatedly
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                count by (swarm_service) (
+                  label_replace(
+                    last_over_time(container_start_time_seconds{name=~"gaia-prod_.*"}[15m]),
+                    "swarm_service", "$1", "name", "(gaia-prod_[^.]+).*"
+                  )
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [3] }
+        noDataState: OK
+        execErrState: OK
+        for: 0m
+        annotations:
+          headline: >-
+            {{ if $values.B }}{{ reReplaceAll "gaia-prod_" "" $labels.swarm_service }} keeps restarting{{ else }}A container is restarting repeatedly{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $labels.swarm_service }} has run as
+            {{ printf "%.0f" $values.B.Value }} different containers in the last 15
+            minutes, so Swarm is replacing it repeatedly (threshold 3){{ else }}Unable to
+            read container restart counts — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            A crash-looping container is being replaced by Swarm faster than it
+            can serve traffic, so the service flaps rather than staying cleanly
+            down. The count is distinct container incarnations, not restarts, so
+            a healthy service reads 1 and a service mid-deploy reads 2. Check
+            that service's logs for the startup exception — a failing dependency,
+            a bad migration or a missing secret at boot are the usual causes.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-container-restarts
+          __dashboardUid__: gaia-containers
+          __panelId__: "1"
+        labels:
+          severity: warning
+          service: availability
+
+      # 13. A bot is down. These export no native metrics,
+      # so prometheus.yml blackbox-probes their /health endpoints (job
+      # blackbox_internal); probe_success==0 means the container is down or its
+      # HTTP health endpoint is unreachable. Multi-dimensional: one instance per
+      # failing target, with the URL in $labels.instance.
+      - uid: gaia-internal-service-down
+        title: A bot is down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 120, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: probe_success{job="blackbox_internal"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 2m
+        annotations:
+          headline: >-
+            {{ if $values.B }}{{ reReplaceAll "https?://([^:/]+).*" "$1" $labels.instance }} is down{{ else }}A bot is down{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ reReplaceAll "https?://([^:/]+).*" "$1" $labels.instance }}
+            has failed its health check for 2 minutes{{ else }}Unable to read the internal
+            service health probes — this rule could not be evaluated, which almost always
+            means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            {{ if $values.B }}People messaging GAIA on this platform get no reply. The API
+            and the other platforms are unaffected. Check this bot's container: if it keeps
+            restarting, its last log lines before each restart say why.{{ else }}A
+            bot is failing its health check.{{ end }}
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-internal-service-down
+          __dashboardUid__: gaia-containers
+          __panelId__: "1"
+        labels:
+          severity: critical
+          service: availability
+          incident: availability
+
+      # 14. API severely slow: p95 > 3s for 5m. The warning-tier latency rule
+      # (gaia-api-p95-latency, >1s) repeats daily; this critical tier repeats
+      # every 12h. Same handlers and same 100-request floor as the warning tier.
+      - uid: gaia-api-p95-latency-critical
+        title: API responses are critically slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events"}[15m])))
+                and on() (sum(increase(http_request_duration_seconds_count{job="gaia-api", handler!~"/metrics|/health.*|/favicon.ico|/api/v1/chat-stream|/api/v1/bot/chat-stream|/api/v1/sandbox/execute|/api/v1/upload|.*/events"}[15m])) >= 100)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [3] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}API p95 response time is
+            {{ printf "%.2f" $values.B.Value }}s over the last 15 minutes (critical
+            threshold 3s){{ else }}Unable to read the API p95 response time — this rule
+            could not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Same signal as the warning-tier latency rule, at the point where the
+            product is effectively unusable rather than merely slow. Treat it as an incident: check whether the API is
+            saturated (event-loop lag, CPU) or a database it reads on every
+            request (Mongo, Redis, Postgres) is slow.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-p95-latency-critical
+          __dashboardUid__: gaia-api-prometheus
+          __panelId__: "6"
+        labels:
+          severity: critical
+          service: api
+
+      # 26-29. Chat latency. chat_ttft_seconds and chat_e2e_full_seconds run from
+      # the user's message to the first text, and to the settle, of the reply
+      # that answered it, so a turn that waited on its work is long by design:
+      # in prod half of replies settle in 8s, one in ten takes over 2 minutes
+      # and one in twenty-five over 5. A p95 over the few turns of a quiet window
+      # is one turn, so each rule reads the share of answered turns (status="ok";
+      # a failed turn is gaia-chat-turns-failing's) slower than a bucket edge, and
+      # says nothing until five turns were that slow.
+      #
+      # 26. Over 30% of replies showed their first text after 30s (normal: 5%).
+      - uid: gaia-chat-first-reply-slow
+        title: Chat first reply is slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  1 - sum(increase(chat_ttft_seconds_bucket{job="gaia-api", status="ok", le="30.0"}[30m]))
+                  / clamp_min(sum(increase(chat_ttft_seconds_count{job="gaia-api", status="ok"}[30m])), 1)
+                )
+                and on() (
+                  sum(increase(chat_ttft_seconds_count{job="gaia-api", status="ok"}[30m]))
+                  - sum(increase(chat_ttft_seconds_bucket{job="gaia-api", status="ok", le="30.0"}[30m]))
+                  >= 5
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.3] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of chat
+            replies in the last 30 minutes showed their first text more than 30s
+            after the message (threshold 30%, at least 5 replies){{ else }}Unable to
+            read the chat time-to-first-reply — this rule could not be evaluated,
+            which almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Users are watching a typing indicator for over half a minute before
+            anything appears. Compare "Provider TTFT vs pipeline TTFT" on the
+            latency dashboard: if llm_ttft_seconds moved, the model provider is
+            slow; if only chat_ttft_seconds moved, look at context assembly
+            (context_assemble_seconds) and at turns queued behind a reply that
+            is still running.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-chat-first-reply-slow
+          __dashboardUid__: gaia-latency
+          __panelId__: "1"
+        labels:
+          severity: warning
+          service: api
+
+      # 27. Over 30% of replies showed their first text after 60s.
+      - uid: gaia-chat-first-reply-critically-slow
+        title: Chat first reply is critically slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  1 - sum(increase(chat_ttft_seconds_bucket{job="gaia-api", status="ok", le="60.0"}[30m]))
+                  / clamp_min(sum(increase(chat_ttft_seconds_count{job="gaia-api", status="ok"}[30m])), 1)
+                )
+                and on() (
+                  sum(increase(chat_ttft_seconds_count{job="gaia-api", status="ok"}[30m]))
+                  - sum(increase(chat_ttft_seconds_bucket{job="gaia-api", status="ok", le="60.0"}[30m]))
+                  >= 5
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.3] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of chat
+            replies in the last 30 minutes showed their first text more than 60s
+            after the message (critical threshold 30%, at least 5
+            replies){{ else }}Unable to read the chat time-to-first-reply — this rule
+            could not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Same signal as the warning-tier rule, at the point where chat looks
+            broken rather than slow: a third of users wait over a minute for the
+            first word. Check the model provider
+            first (llm_ttft_seconds and gaia-llm-provider-failing), then a
+            conversation stuck behind a running executor
+            (executor_queue_wait_seconds).
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-chat-first-reply-critically-slow
+          __dashboardUid__: gaia-latency
+          __panelId__: "1"
+        labels:
+          severity: critical
+          service: api
+
+      # 28. Over 30% of replies took more than 2 minutes to settle (normal: 11%).
+      - uid: gaia-chat-reply-slow
+        title: Chat replies are slow end to end
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  1 - sum(increase(chat_e2e_full_seconds_bucket{job="gaia-api", status="ok", le="120.0"}[30m]))
+                  / clamp_min(sum(increase(chat_e2e_full_seconds_count{job="gaia-api", status="ok"}[30m])), 1)
+                )
+                and on() (
+                  sum(increase(chat_e2e_full_seconds_count{job="gaia-api", status="ok"}[30m]))
+                  - sum(increase(chat_e2e_full_seconds_bucket{job="gaia-api", status="ok", le="120.0"}[30m]))
+                  >= 5
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.3] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of chat
+            replies in the last 30 minutes took more than 2 minutes from the
+            message to the finished reply (threshold 30%, at least 5
+            replies){{ else }}Unable to read the chat end-to-end time — this rule
+            could not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            A third of replies are taking over two minutes to finish, three
+            times the usual share. The latency dashboard splits where the time
+            goes: model calls (llm_call_seconds), executor work
+            (executor_active_seconds) and its queue wait
+            (executor_queue_wait_seconds), and tools (tool_call_seconds).
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-chat-reply-slow
+          __dashboardUid__: gaia-latency
+          __panelId__: "2"
+        labels:
+          severity: warning
+          service: api
+
+      # 29. Over 30% of replies took more than 5 minutes to settle (normal: 4%).
+      - uid: gaia-chat-reply-critically-slow
+        title: Chat replies are critically slow end to end
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  1 - sum(increase(chat_e2e_full_seconds_bucket{job="gaia-api", status="ok", le="300.0"}[30m]))
+                  / clamp_min(sum(increase(chat_e2e_full_seconds_count{job="gaia-api", status="ok"}[30m])), 1)
+                )
+                and on() (
+                  sum(increase(chat_e2e_full_seconds_count{job="gaia-api", status="ok"}[30m]))
+                  - sum(increase(chat_e2e_full_seconds_bucket{job="gaia-api", status="ok", le="300.0"}[30m]))
+                  >= 5
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.3] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of chat
+            replies in the last 30 minutes took more than 5 minutes from the
+            message to the finished reply (critical threshold 30%, at least 5
+            replies){{ else }}Unable to read the chat end-to-end time — this rule
+            could not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Same signal as the warning-tier rule, at the point where replies
+            hang rather than lag. Treat it as an
+            incident: look for a wedged executor lock
+            (executor_queue_wait_seconds climbing), a model provider outage
+            (gaia-llm-provider-failing) or a runaway tool (tool_call_seconds).
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-chat-reply-critically-slow
+          __dashboardUid__: gaia-latency
+          __panelId__: "2"
+        labels:
+          severity: critical
+          service: api
+
+      # 20. Postgres itself is refusing connections. `up{job="postgres"}` (rule
+      # 10) scrapes postgres_exporter:9187 — the sidecar, which keeps answering
+      # scrapes while the database behind it is dead, so rule 10 stays green.
+      # pg_up is the exporter's own connect result and is the only signal for the
+      # database itself. noDataState is OK deliberately: pg_up vanishing means the
+      # *exporter* died, and rule 10 already owns that — alerting here would print
+      # a false cause. No dashboard link: no panel charts pg_up.
+      - uid: gaia-postgres-down
+        title: Postgres is not accepting connections
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: pg_up
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Postgres has not accepted a connection from its exporter
+            for 2 minutes (pg_up is {{ printf "%.0f" $values.B.Value }}, healthy is
+            1){{ else }}Unable to read Postgres connectivity — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            The langgraph database is the LangGraph checkpointer holding
+            conversation thread state. While it is unreachable every chat turn
+            fails to check out a connection and silently falls back to in-memory
+            state, so users lose thread continuity with no error shown. The
+            connection-saturation rule cannot see this — its metric disappears
+            along with the database. This is the database, not its exporter:
+            the exporter is still up and answering scrapes. Check the postgres
+            container and its logs first.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-down
+        labels:
+          severity: critical
+          service: postgres
+          incident: availability
+
+      # 21. Redis itself is refusing connections. Same structural blind spot as
+      # rule 20: `up{job="redis"}` scrapes redis_exporter:9121, not Redis.
+      # redis_up is emitted on every scrape and goes 0 when the exporter cannot
+      # reach Redis. noDataState OK for the same reason as rule 20 — an absent
+      # redis_up means the exporter died, which rule 10 owns.
+      - uid: gaia-redis-down
+        title: Redis is not accepting connections
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: redis_up
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Redis has not accepted a connection from its exporter for
+            2 minutes (redis_up is {{ printf "%.0f" $values.B.Value }}, healthy is
+            1){{ else }}Unable to read Redis connectivity — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Redis is not a cache here — it is the ARQ job queue, the SSE chat
+            stream channels, the stream-cancellation flags and the rate limiter.
+            While it is unreachable chat responses never reach the browser and
+            nothing scheduled runs: reminders, workflows, tracked todos and
+            Gmail-to-memory ingestion all stop. The Redis memory and eviction
+            rules go silent during this outage because their metrics disappear
+            with it, so this is the only signal. Check the redis container and
+            its logs; a full disk is a common cause.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-redis-down
+        labels:
+          severity: critical
+          service: redis
+          incident: availability
+
+      # 22. Monitoring has gone blind on part of the stack. The negative regex is
+      # the complement of rules 10, 11 and 23, so every job in prometheus.yml is
+      # covered by exactly one of the four and a job added later lands here
+      # automatically instead of being silently unmonitored. The bots job lands
+      # here on purpose: a dead bot is gaia-internal-service-down's page, and what
+      # its scrape adds is that the bot alerts have gone blind. noDataState is
+      # Alerting because `up` can only go absent if the job was removed from the
+      # scrape config, which is precisely the failure this rule exists to catch.
+      # No `incident` label: monitoring going blind is a different conversation
+      # from a user-facing outage and must not be mixed into that thread.
+      - uid: gaia-monitoring-target-down
+        title: Monitoring has lost sight of part of the stack
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: up{job!~"gaia-api|postgres|redis|jfs_meta_redis|rabbitmq|voice_agent"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 10m
+        annotations:
+          headline: >-
+            {{ if $values.B }}Monitoring has lost sight of {{ $labels.job }}{{ else }}Monitoring has lost sight of part of the stack{{ end }}
+          summary: >-
+            {{ if $values.B }}Prometheus has not been able to scrape {{ $labels.job }}
+            at {{ $labels.instance }} for 10 minutes (up is
+            {{ printf "%.0f" $values.B.Value }}, healthy is 1){{ else }}Unable to read
+            monitoring scrape-target health — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Part of the monitoring stack has stopped reporting, so the rules that
+            depend on it have gone quiet rather than green. node_exporter down
+            silently disables the host disk, inode and memory alerts; cadvisor
+            down silently disables OOM and restart detection; blackbox_exporter
+            down takes the public API, readiness and web probes and
+            the internal health probes with it at once, which looks like several
+            simultaneous outages when the real fault is one container; bots down
+            with the bot's health probe still green means the bot delivery and
+            connection alerts cannot see that bot. Read the job named above
+            before believing anything that fired alongside it.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-monitoring-target-down
+        labels:
+          severity: warning
+          service: monitoring
+
+      # 23. Voice agent worker is not running. prometheus.yml's comment claims
+      # this service is "scaled to 0 by default" — that is stale.
+      # docker-compose.prod.yml's `voice-agent-worker` service declares
+      # `replicas: 1`, `docker stack deploy` reconciles the replica count back to
+      # the compose file on every deploy, and the "Wait for convergence" step in
+      # .github/workflows/deploy-swarm-prod.yml hard-fails the deploy unless
+      # voice-agent-worker has at least one running task. The service runs
+      # in production, so this rule is not a permanent firing state.
+      # No dashboard link: the voice-agent dashboard charts lk_agents_* only,
+      # nothing charts `up` for this job.
+      - uid: gaia-voice-agent-down
+        title: Voice agent worker is not running
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: up{job="voice_agent"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The voice agent worker has not reported metrics for 5
+            minutes (up is {{ printf "%.0f" $values.B.Value }}, healthy is
+            1){{ else }}Unable to read voice agent worker health — this rule could not
+            be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            No worker is registered with LiveKit to take a voice job, so a user
+            who starts a voice session joins the room and gets dead air — no
+            error, no fallback, and nothing in the API logs to show for it. The
+            worker loads its HuggingFace models from the voice_agent_models
+            volume at startup, so a slow first boot is normal and the 5 minute
+            dwell covers it. Check the voice-agent-worker service and its logs
+            for a model-load failure or missing LiveKit credentials.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-voice-agent-down
+        labels:
+          severity: critical
+          service: voice_agent
+          incident: availability
+
+      # 34. The API cannot reach one of the services it needs. /health/ready
+      # makes a real round trip to Mongo, Postgres, Redis and RabbitMQ
+      # and answers 503 when any fails. MongoDB has no exporter, so this probe is
+      # its only signal. No dashboard link: nothing charts this probe.
+      - uid: gaia-api-dependencies-not-ready
+        title: API cannot reach one of its databases
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: probe_success{job="blackbox_ready"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 3m
+        annotations:
+          summary: The API readiness check has been failing for 3 minutes
+          description: >-
+            The API is up but one of MongoDB, Postgres, Redis or RabbitMQ
+            did not answer it. MongoDB down means no sign-in, no
+            conversations and no settings for anyone; the others have their own
+            alerts, which will be in this thread if they are the cause. Read
+            /health/ready from inside the stack: its body names the service that
+            failed and the error.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-api-dependencies-not-ready
+        labels:
+          severity: critical
+          notify: email
+          service: api
+          incident: availability
+
+      # 35. The web app does not load. The API probe cannot see this: the site is
+      # a Cloudflare Worker, separate from the API host. No dashboard link:
+      # nothing charts this probe.
+      - uid: gaia-web-unreachable
+        title: Web app is unreachable
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: probe_success{job="blackbox_web"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 3m
+        annotations:
+          summary: https://heygaia.io/ has not returned 200 for 3 minutes
+          description: >-
+            Nobody can open the web app or the marketing site, and new users
+            cannot sign up. The site is a Cloudflare Worker, so the API, the
+            bots and the desktop app can be healthy while this fires. Check the
+            last deploy-web run and the Worker in the Cloudflare dashboard, then
+            Cloudflare's status page.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-web-unreachable
+        labels:
+          severity: critical
+          notify: email
+          service: web
+          incident: availability
+
+      # 36. A bot process is running but its platform connection is down. Only
+      # telegram, discord and slack hold a connection and export this gauge;
+      # whatsapp and imessage are webhook-only and never create the series, so
+      # absence is not a disconnect and noDataState is OK. A dead bot process is
+      # gaia-internal-service-down's page. No dashboard link: nothing charts bots.
+      - uid: gaia-bot-platform-disconnected
+        title: A bot lost its connection to its chat platform
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: min by (platform) (gaia_bot_platform_connected{job="bots"})
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          headline: >-
+            {{ if $values.B }}The {{ $labels.platform | title }} bot is disconnected from {{ $labels.platform | title }}{{ else }}A bot lost its connection to its chat platform{{ end }}
+          summary: >-
+            {{ if $values.B }}The {{ $labels.platform }} bot has been disconnected
+            from {{ $labels.platform }} for 5 minutes{{ else }}Unable to read the bot
+            platform connections — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            The bot container is healthy but is not connected to the platform,
+            so messages sent to GAIA there are not received and nothing is
+            answered. The usual causes are a revoked or rotated bot token and a
+            platform outage. Read that bot's logs for the disconnect reason
+            before restarting it.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-bot-platform-disconnected
+        labels:
+          severity: critical
+          service: bots
+          incident: availability
+
+  # Extended coverage: failure modes that historically went unmonitored
+  # (cert expiry, OOM kills, Redis memory pressure, stuck queues). All metrics
+  # verified present in prod Prometheus before adding.
+  - orgId: 1
+    name: gaia-extended
+    folder: GAIA
+    interval: 1m
+    rules:
+      # 15. A TLS cert expires in < 14 days. Covers api/logs.heygaia.io, the web
+      # app at heygaia.io and the JuiceFS metadata Redis — a missed renewal there
+      # takes the filesystem offline, since every sandbox mount speaks rediss://.
+      # Per-instance so the alert names which cert.
+      - uid: gaia-ssl-cert-expiry
+        title: TLS certificate is expiring soon
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: min by (instance) (probe_ssl_earliest_cert_expiry{job=~"blackbox_api|blackbox_jfs_meta|blackbox_web"}) - time()
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1209600] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          headline: >-
+            {{ if $values.B }}The TLS certificate for {{ reReplaceAll "https?://([^:/]+).*" "$1" $labels.instance }} is expiring soon{{ else }}TLS certificate is expiring soon{{ end }}
+          summary: >-
+            {{ if $values.B }}The {{ $labels.instance }} TLS certificate expires in
+            {{ $values.B.Value | humanizeDuration }} (threshold 14 days){{ else }}Unable
+            to read the {{ $labels.instance }} TLS certificate expiry — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            When this certificate expires every HTTPS client fails at the TLS
+            handshake — web, desktop, mobile and any external integration — with
+            no graceful degradation. Renewal is normally automatic, so this
+            firing means the renewal path itself is broken and needs a look
+            before the deadline.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-ssl-cert-expiry
+          __dashboardUid__: gaia-api-prometheus
+          __panelId__: "13"
+        labels:
+          severity: critical
+          service: api
+
+      # 16. A container was OOM-killed in the last 15m
+      - uid: gaia-container-oom
+        title: A container was killed for using too much memory
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(container_oom_events_total[15m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: OK
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} container OOM-kill
+            event(s) in the last 15 minutes{{ else }}Unable to read container OOM-kill
+            events — this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            The kernel killed a container for exceeding its memory limit. Swarm
+            silently replaces the task, so without this alert an OOM loop looks
+            like nothing at all. The tightest limit is the voice agent
+            at 2G. Check "Memory Usage % of Limit" to see which
+            one is at its ceiling.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-container-oom
+          __dashboardUid__: gaia-containers
+          __panelId__: "7"
+        labels:
+          severity: critical
+          service: host
+
+      # 17. Redis memory > 85% of maxmemory. On the cache instance that means
+      # eviction; on jfs_meta_redis (noeviction) it means metadata writes are
+      # about to start failing — hence the job label in the summary.
+      - uid: gaia-redis-memory
+        title: Redis is close to its memory limit
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: redis_memory_used_bytes / clamp_min(redis_memory_max_bytes, 1)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.85] }
+        noDataState: OK
+        execErrState: OK
+        for: 5m
+        annotations:
+          headline: >-
+            {{ if $values.B }}Redis ({{ $labels.job }}) is close to its memory limit{{ else }}Redis is close to its memory limit{{ end }}
+          summary: >-
+            {{ if $values.B }}Redis ({{ $labels.job }}) is using
+            {{ $values.B.Value | humanizePercentage }} of its memory limit
+            (threshold 85%){{ else }}Unable to read Redis memory usage — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Redis holds more than a cache here — it is the ARQ job queue itself,
+            the SSE chat stream channels, stream-cancellation flags, response
+            caching and rate-limit counters. On the cache instance the eviction
+            policy is allkeys-lru, so crossing the limit starts dropping any of
+            those at random; on jfs_meta_redis the policy is noeviction, so
+            metadata writes start failing instead. This is the warning before
+            either happens.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-redis-memory
+          __dashboardUid__: gaia-databases
+          __panelId__: "8"
+        labels:
+          severity: warning
+          service: redis
+
+      # 18. Redis evicting keys (memory full — data being dropped)
+      - uid: gaia-redis-evictions
+        title: Redis is dropping keys to free memory
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: increase(redis_evicted_keys_total[10m])
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: OK
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Redis evicted {{ printf "%.0f" $values.B.Value }} keys in
+            the last 10 minutes because memory is full{{ else }}Unable to read the Redis
+            eviction count — this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Data loss is happening now, not merely threatened. Enqueued ARQ jobs
+            can vanish so reminders and workflows silently never run, in-flight
+            SSE buffers can be evicted mid-response so chat replies truncate, and
+            rate-limit counters reset. This is the companion to the Redis memory
+            warning — that one predicts, this one confirms.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-redis-evictions
+          __dashboardUid__: gaia-databases
+          __panelId__: "12"
+        labels:
+          severity: warning
+          service: redis
+
+      # 19. RabbitMQ backlog with NO consumers (a consumer died; work stuck)
+      - uid: gaia-rabbitmq-no-consumers
+        title: Bot messages are queued with nothing consuming them
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: (sum(rabbitmq_queue_messages_ready) > 100) and (sum(rabbitmq_queue_consumers) == 0)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: OK
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} messages are queued
+            and no consumer is attached to drain them{{ else }}Unable to read the
+            RabbitMQ queue and consumer counts — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Every bot consumer has died or lost its connection while the API kept
+            publishing, so all four platforms have stopped delivering. Messages
+            are persistent with a dead-letter exchange, so the backlog drains on
+            its own once a consumer reconnects — but until then users are getting
+            silence. Check whether the bot containers are running before
+            restarting anything.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-rabbitmq-no-consumers
+          __dashboardUid__: gaia-rabbitmq
+          __panelId__: "7"
+        labels:
+          severity: critical
+          service: rabbitmq
+
+      # 24. Host is running out of inodes. Independent of the byte-usage rule:
+      # inode exhaustion returns ENOSPC on every write while `df -h` still shows
+      # free space. No clamp_min on the denominator: a filesystem that reports
+      # files=0 (dynamic inode allocation) would otherwise read as 0/1 -> 100%
+      # and falsely page. Let it divide to NaN and drop instead — with
+      # noDataState Alerting the drop surfaces as "could not be evaluated"
+      # rather than a fake full alert.
+      # 85% matches the disk-bytes threshold so the two read as one policy.
+      # No dashboard link: the host dashboard charts bytes only, not inodes.
+      - uid: gaia-host-inodes
+        title: Host is running out of inodes
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 100 * (1 - node_filesystem_files_free{mountpoint="/",fstype!="tmpfs"} / node_filesystem_files{mountpoint="/",fstype!="tmpfs"})
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+        # Alerting, deliberately: same reasoning as gaia-host-disk —
+        # node_filesystem_files is absent on filesystems that do not report
+        # inode counts (btrfs and friends), and a missing metric here would
+        # otherwise be a silent dead rule. Firing surfaces the misconfiguration.
+        noDataState: Alerting
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Host root filesystem has used
+            {{ printf "%.1f" $values.B.Value }}% of its inodes (threshold
+            85%){{ else }}Unable to read host inode usage — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            When inodes run out every write fails with ENOSPC while df -h still
+            reports plenty of free space, so this looks like a corrupt disk
+            rather than a full one and the disk-usage alert never fires. This
+            box is small-file heavy — Docker layer directories, one Loki file per
+            chunk, 30 days of Prometheus blocks, the JuiceFS cache and the
+            embedding and voice model caches. Confirm with `df -i /`, then find
+            the consumer with `du --inodes -d 2 /var/lib/docker` and the Loki
+            volume.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-host-inodes
+        labels:
+          severity: warning
+          service: host
+
+      # 25. Redis cannot write to disk. Prod runs `--appendonly yes` alongside
+      # `--save 60 1000` (the `redis` service's command in
+      # docker-compose.prod.yml), so both status gauges
+      # are present in INFO persistence. The product form is 1 only when both are
+      # 1 and 0 if either fails — a single scalar with no set-operator semantics
+      # to get wrong — and it degrades to an empty result if Redis is unreachable,
+      # which rule 21 already owns. No dashboard link: nothing charts the
+      # persistence status gauges.
+      - uid: gaia-redis-persistence-failed
+        title: Redis cannot write to disk
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: min(redis_rdb_last_bgsave_status) * min(redis_aof_last_write_status)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Redis last snapshot or append-only write failed
+            (combined persistence status {{ printf "%.0f" $values.B.Value }}, healthy is
+            1){{ else }}Unable to read Redis persistence status — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Redis defaults to stop-writes-on-bgsave-error, so a failed snapshot
+            means it is still answering PING and INFO while refusing every write.
+            redis_up stays 1, the container healthcheck passes and no other rule
+            notices. In practice: ARQ cannot enqueue, so reminders, workflows,
+            tracked todos and Gmail ingestion stop; the SSE publisher cannot
+            publish, so chat responses never reach the browser; and the rate
+            limiter fails open or closed. The usual cause is a full or read-only
+            disk — check the host disk alert first, then the redis container logs.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-redis-persistence-failed
+        labels:
+          severity: critical
+          service: redis
+
+      # 26. Trigger gates cannot get an answer from JEV. Gates fail open by day and
+      # hold for the morning in quiet hours, so no run is lost; every unanswered gate
+      # costs a run it might have skipped, and urgent mail at night waits until 08:00.
+      # The denominator is every decision that asked JEV: free runs never call it, and
+      # jev_unconfigured (a self-host with no OpenRouter key) is not an outage. Both
+      # the API exports the counter (workflows and tracked todos alike). No
+      # dashboard link: nothing charts trigger gates yet.
+      - uid: gaia-trigger-gate-jev-errors
+        title: Trigger gates cannot reach JEV
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                100 * (
+                  sum(rate(trigger_gate_decision_total{job="gaia-api", reason=~"jev_error|jev_timeout|jev_malformed"}[5m]))
+                  /
+                  clamp_min(sum(rate(trigger_gate_decision_total{job="gaia-api", reason=~"jev_run|jev_skip|jev_urgent|jev_can_wait|jev_error|jev_timeout|jev_malformed"}[5m])), 0.0001)
+                )
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [20] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.2f" $values.B.Value }}% of trigger gate checks got
+            no usable answer from JEV over the last 5 minutes (threshold
+            20%){{ else }}Unable to read the trigger gate JEV error rate — this rule could
+            not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Gated workflows and tracked todos still run when JEV fails, or wait
+            for 08:00 inside the user's quiet hours, so users lose nothing, but
+            every gate that cannot be answered pays for a full agent run it might
+            have skipped and an urgent email at night waits for the morning
+            instead of waking the user. Check OpenRouter's status and the
+            OpenRouter key's credits, then the trigger_gate.jev_failed warnings
+            in the API and worker logs, whose reason says whether JEV errored,
+            timed out or sent an answer the gate could not read.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-trigger-gate-jev-errors
+        labels:
+          severity: warning
+          service: api
+
+      # 27. A write_playbook call was refused or raised. The pick flow is built
+      # so a write cannot misstate the run (the prod corpus in CI holds it), so
+      # one refusal is already a regression worth a look: the threshold is the
+      # first one. Every write refusal series is created at 0 when the worker
+      # imports the counter, so increase() sees the first one after a restart.
+      # noDataState OK: no workflow traffic is not an incident. No dashboard
+      # link: no panel charts playbook decisions yet.
+      - uid: gaia-playbook-write-refused
+        title: A workflow playbook write was refused
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_playbook_decision_total{tool="write",outcome!="accepted"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} write_playbook
+            calls were refused or failed in the last hour (threshold: the first
+            one){{ else }}Unable to read the playbook decision count — this rule
+            could not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            A workflow run asked to freeze its calls as a playbook was told no, so
+            that workflow keeps reasoning every fire from scratch at full model
+            cost instead of replaying. Users see nothing: the run's own result is
+            delivered either way. The reason label says why (not_in_record,
+            empty_result, time_layout, malformed, ... or outcome="error" for a
+            crash); the runbook has the query and how to pull the attempt.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-playbook-write-refused
+        labels:
+          severity: critical
+          service: api
+
+      # 28. A playbook replay stopped partway. The agent finishes that fire, so
+      # the user still gets one result, but the frozen sequence no longer holds
+      # for that workflow and its runs cost a full agent run until it heals.
+      # Same first-event threshold and zero-created series as rule 26.
+      - uid: gaia-playbook-replay-failed
+        title: A workflow playbook replay failed
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_playbook_replay_total{status="failed"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} playbook replays
+            stopped partway in the last hour (threshold: the first one){{ else }}Unable
+            to read the playbook replay count — this rule could not be evaluated,
+            which almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            A stored playbook stopped at a step during replay (a tool error, a
+            missing $steps field, a disconnected integration). The agent took over
+            and delivered that fire, so the user got a result, but the workflow is
+            now healing and costs a full agent run per fire. Find the workflow in
+            the worker's wide events (playbook.reason=replay_stopped) and read the
+            failure it logged.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-playbook-replay-failed
+        labels:
+          severity: critical
+          service: api
+
+      # 29. Brief runs are failing. gaia_brief_run_total{kind,outcome} counts every
+      # daily and weekly run by how it ended; a run that raised counts outcome="failed".
+      # A failed run is a user's brief that never arrived, so a tenth of an hour's runs
+      # failing is a real outage, not noise. clamp_min keeps an hour with no runs at a
+      # ratio of 0 instead of NoData. No dashboard link: no panel charts briefs yet.
+      - uid: gaia-brief-run-failures
+        title: Morning briefs are failing to send
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                sum(increase(gaia_brief_run_total{outcome="failed"}[1h]))
+                / clamp_min(sum(increase(gaia_brief_run_total[1h])), 1)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.1] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ humanizePercentage $values.B.Value }} of brief runs
+            failed in the last hour (threshold: 10%){{ else }}Unable to read the brief
+            run counts — this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Users whose brief run failed got no brief this morning. The kind label
+            says daily or weekly. Find the failed runs in the worker's wide events
+            (workflow.briefing_outcome is absent, errors[] holds the cause) and fix
+            what they share: a model provider, the edition renderer, Mongo.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-run-failures
+        labels:
+          severity: critical
+          service: api
+
+      # 30. No brief has been sent for six hours. Briefs land at each user's own
+      # morning hour, so across time zones some are sent in every six-hour window;
+      # none at all means the schedule, the queue or delivery stopped, which the
+      # failure ratio above cannot see when runs stop being attempted. The sent
+      # series exists at 0 from worker start, so a restart reads as 0, not NoData:
+      # for 30m keeps a deploy from tripping it.
+      - uid: gaia-brief-none-sent
+        title: No briefs have been sent in six hours
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 21600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_brief_run_total{outcome="sent"}[6h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 30m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} briefs sent in the
+            last six hours (threshold: at least one){{ else }}Unable to read the
+            brief run counts — this rule could not be evaluated, which almost always
+            means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Nobody has received a brief for six hours. Check that the worker is
+            consuming the briefing queue, that brief workflows are still scheduled
+            (the scheduler re-arms them after each run), and the outcome label of
+            gaia_brief_run_total: runs that end skipped rather than failed point at
+            the dormancy or quiet-note rules.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-none-sent
+        labels:
+          severity: critical
+          service: api
+
+      # 31. Scouts are failing. gaia_brief_scout_total{outcome,skip_reason} counts
+      # every scout's turn in a brief; skip_reason="failed" is a scout that raised
+      # (an app down, a bad report, a timeout). One app failing is expected; a fifth
+      # of all turns failing means scouts as a whole broke and briefs have gone
+      # quiet about every connected app.
+      - uid: gaia-brief-scout-failures
+        title: Brief scouts are failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                sum(increase(gaia_brief_scout_total{skip_reason="failed"}[1h]))
+                / clamp_min(sum(increase(gaia_brief_scout_total[1h])), 1)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 30m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ humanizePercentage $values.B.Value }} of scout turns
+            failed in the last hour (threshold: 20%){{ else }}Unable to read the scout
+            turn counts — this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Briefs still send, but say nothing about the apps whose scouts failed.
+            The briefing.scout_failed errors in the worker's wide events carry the
+            integration_id and error_type: one integration dominating is that app's
+            outage; every integration failing is the scout model or the MCP client.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-scout-failures
+        labels:
+          severity: warning
+          service: api
+
+      # 32. Share links cannot be minted. gaia_link_mint_total{outcome} counts every
+      # short-link mint; a failed one leaves a brief, artifact or file without the
+      # link the user was promised. Mints touch only Mongo and the blob store, so a
+      # few failing in an hour is already a dependency problem.
+      - uid: gaia-link-mint-failures
+        title: Share links are failing to mint
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_link_mint_total{outcome="failed"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [2] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} share links failed
+            to mint in the last hour (threshold: more than 2){{ else }}Unable to read
+            the link mint count — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Briefs, artifacts and files went out without the link that opens them.
+            The mint failures in the API and worker wide events carry error_type:
+            a storage error is the blob store, a duplicate key is the short_links
+            unique index.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-link-mint-failures
+        labels:
+          severity: warning
+          service: api
+
+      # 33. A comms model call ran over a minute. A chat reply that long is a
+      # runaway: the 3,998-break replies of October ran ~100 s to the output
+      # limit. Counted per call, not as a p95, so a single one shows up. The slow-call
+      # counter is derived before increase(), which extrapolates two counters apart.
+      - uid: gaia-comms-reply-runaway
+        title: A chat reply ran to an abnormal length
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase((llm_call_seconds_count{agent="comms_agent"} - ignoring(le) llm_call_seconds_bucket{agent="comms_agent",le="60.0"})[15m:1m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        # Rides out the counter reset of a Prometheus restart; one slow call
+        # stays in the 15m window long past it.
+        for: 2m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} chat model calls
+            ran over 60s in the last 15 minutes (threshold: the first one){{ else }}Unable
+            to read the comms model call durations — this rule could not be evaluated,
+            which almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            The front chat model took over a minute on one reply, which in practice
+            means it generated to its output limit (a loop of repeated text or bubble
+            breaks) while the user waited. Find the call in the llm_calls ledger
+            (comms_agent, duration_ms over 60000) and read its output tokens and
+            finish reason.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-comms-reply-runaway
+        labels:
+          severity: warning
+          service: api
+
+  # Product outcomes: counters GAIA's own code records where an action ends, so
+  # these fire on what users feel rather than on a host or a dependency. Each
+  # ratio carries a floor on its failure count: at this traffic a ratio over two
+  # events is noise. Every series is created at zero when its process starts
+  # (the create_*_series functions), so NoData means no traffic and is OK;
+  # tools/lints/check_alert_metric_contract.py fails CI when a metric named here
+  # is no longer registered and recorded by production code.
+  - orgId: 1
+    name: gaia-product
+    folder: GAIA
+    interval: 1m
+    rules:
+      # 1. Chat turns are ending in an error. chat_turn_total{source,status}
+      # counts every turn once, where its reply settles; a cancelled turn is the
+      # user's Stop and is in neither side of the ratio. Three failures is the
+      # floor: at a few turns an hour one failed turn is already a fifth of the
+      # window.
+      - uid: gaia-chat-turns-failing
+        title: Chat messages are failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum (increase(chat_turn_total{job="gaia-api", status="error"}[15m]))
+                  / clamp_min(sum (increase(chat_turn_total{job="gaia-api", status=~"ok|error"}[15m])), 1)
+                )
+                and on() (sum (increase(chat_turn_total{job="gaia-api", status="error"}[15m])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of chat
+            messages failed in the last 15 minutes (threshold 20%, at least 3
+            failures){{ else }}Unable to read the chat turn counts — this rule
+            could not be evaluated, which almost always means Prometheus is down
+            or unreachable.{{ end }}
+          description: >-
+            Users on web, desktop, the bots and voice are sending messages and
+            getting an error instead of a reply. The source label says which
+            surface. Find the failed turns in the API and worker wide events and
+            read what they share: a model provider (gaia-llm-fallback-exhausted
+            fires alongside), Postgres checkpoints, or a bug in the last deploy.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-chat-turns-failing
+          __dashboardUid__: gaia-latency
+          __panelId__: "4"
+        labels:
+          severity: critical
+          notify: email
+          service: api
+          incident: availability
+
+      # 2. A model provider is failing. gaia_llm_call_total{provider,outcome}
+      # counts each model call after its own retries; rate_limited is a failure
+      # the provider chose. Warning tier: the fallback to the default model
+      # usually answers the user, and gaia-llm-fallback-exhausted is the alert for
+      # when it does not. One instance per provider. No dashboard link: nothing
+      # charts this counter.
+      - uid: gaia-llm-provider-failing
+        title: A model provider is failing or rate limiting us
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum by (provider) (increase(gaia_llm_call_total{job="gaia-api", outcome=~"failed|rate_limited"}[15m]))
+                  / clamp_min(sum by (provider) (increase(gaia_llm_call_total{job="gaia-api"}[15m])), 1)
+                )
+                and on(provider) (sum by (provider) (increase(gaia_llm_call_total{job="gaia-api", outcome=~"failed|rate_limited"}[15m])) >= 5)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.25] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          headline: >-
+            {{ if $values.B }}The {{ $labels.provider }} model provider is failing or rate limiting us{{ else }}A model provider is failing or rate limiting us{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of
+            model calls to {{ $labels.provider }} failed or were rate limited in
+            the last 15 minutes (threshold 25%, at least 5 failures){{ else
+            }}Unable to read the model call counts — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Calls to this provider are failing after retries. Users mostly still
+            get an answer from the default model, slower and at its cost, but
+            anything pinned to this provider degrades. Split outcome failed from
+            rate_limited: rate limiting is a quota or credit problem on the
+            provider key, failures are the provider's outage or a bad key. Check
+            the provider's status page.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-llm-provider-failing
+        labels:
+          severity: warning
+          service: api
+
+      # 3. A model call failed on its own model and again on the default model.
+      # gaia_llm_fallback_total{outcome=exhausted} is a call nothing answered: a
+      # chat turn, a workflow or a brief ends in an error. No dashboard link:
+      # nothing charts it.
+      - uid: gaia-llm-fallback-exhausted
+        title: Model calls are failing even after the fallback
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                sum(increase(gaia_llm_fallback_total{job="gaia-api", outcome="exhausted"}[15m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [2] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} model calls
+            failed on both their model and the fallback in the last 15 minutes
+            (threshold: more than 2){{ else }}Unable to read the model fallback
+            counts — this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Model calls are failing with nothing left to fall back to, so chat
+            turns, workflows and briefs are ending in an error. Either the
+            default model's provider is down, or two providers are at once.
+            Check gaia_llm_call_total by provider for which, then that
+            provider's status page and the credits and limits on its key.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-llm-fallback-exhausted
+        labels:
+          severity: warning
+          service: api
+
+      # 4. Scheduled tasks are being claimed more than five minutes after their
+      # time. gaia_scheduled_task_lateness_seconds{kind} is scheduled time to the
+      # moment a worker claimed the task. The late count is derived before
+      # increase(), which extrapolates two counters apart. One instance per kind.
+      # No dashboard link: nothing charts it.
+      - uid: gaia-scheduled-tasks-late
+        title: Reminders and scheduled workflows are running late
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                sum by (kind) (increase((
+                  gaia_scheduled_task_lateness_seconds_count{job="gaia-api"}
+                  - ignoring(le) gaia_scheduled_task_lateness_seconds_bucket{job="gaia-api", le="300.0"}
+                )[30m:1m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [2] }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          headline: >-
+            {{ if $values.B }}Scheduled {{ $labels.kind }}s are running late{{ else }}Reminders and scheduled workflows are running late{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} {{
+            $labels.kind }} tasks started more than 5 minutes late in the last
+            30 minutes (threshold: more than 2){{ else }}Unable to read the
+            scheduled task lateness — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Reminders are arriving late and scheduled workflows are starting
+            late. The queues are behind: the API was down and is catching up, its
+            queue is backed up behind long jobs, or the due-task scan is slow.
+            Check the ARQ dashboard for queue depth and task duration, and
+            whether gaia-target-down fired for the API just before this.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-scheduled-tasks-late
+        labels:
+          severity: warning
+          service: api
+
+      # 5. Scheduled tasks are failing or being reaped.
+      # gaia_scheduled_task_total{kind,outcome}: failed is a fire that raised or
+      # reported failure, reaped is a task found wedged in EXECUTING and reset.
+      # One instance per kind. No dashboard link: nothing charts this counter.
+      - uid: gaia-scheduled-tasks-failing
+        title: Reminders or scheduled workflows are failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum by (kind) (increase(gaia_scheduled_task_total{job="gaia-api", outcome=~"failed|reaped"}[1h]))
+                  / clamp_min(sum by (kind) (increase(gaia_scheduled_task_total{job="gaia-api"}[1h])), 1)
+                )
+                and on(kind) (sum by (kind) (increase(gaia_scheduled_task_total{job="gaia-api", outcome=~"failed|reaped"}[1h])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          headline: >-
+            {{ if $values.B }}Scheduled {{ $labels.kind }}s are failing{{ else }}Reminders or scheduled workflows are failing{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of {{
+            $labels.kind }} tasks failed or were found stuck in the last hour
+            (threshold 20%, at least 3 failures){{ else }}Unable to read the
+            scheduled task counts — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Reminders did not fire or scheduled workflows did not run, and the
+            user is told nothing. Split the outcome label: failed is the task
+            raising, so read the worker's 'Failed to execute task' errors for
+            what they share; reaped is a task that was still EXECUTING after the
+            stale threshold, which means the worker died or hung mid-task.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-scheduled-tasks-failing
+        labels:
+          severity: warning
+          service: api
+
+      # 6. A Dodo webhook delivery was not applied.
+      # gaia_payment_webhook_total{outcome}: failed is a state change that did not
+      # land and Dodo was asked to redeliver, deferred (not alerted) is a delivery
+      # that came before its subscription.active and is redelivered after it,
+      # abandoned is one no retry can land,
+      # error is a delivery that raised before it had a result. Each is a paid
+      # event, so the threshold is the first one. No dashboard link: nothing
+      # charts this counter.
+      - uid: gaia-payment-webhook-failing
+        title: A payment event could not be applied
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                sum(increase(gaia_payment_webhook_total{job="gaia-api", outcome=~"abandoned|error"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} payment
+            webhook deliveries could not be applied in the last hour (threshold:
+            the first one){{ else }}Unable to read the payment webhook counts —
+            this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Someone paid, cancelled or changed plan and GAIA did not record it:
+            at worst a paying user is still on the free plan. Dodo will not
+            retry these, so the subscription needs fixing by hand. A delivery
+            that failed but can still be retried is not counted here. The API
+            logs 'Webhook abandoned' with the event type and failure_reason.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-payment-webhook-failing
+        labels:
+          severity: critical
+          notify: email
+          service: api
+
+      # 7. Dodo deliveries are failing verification and none is getting through. A
+      # wrong or rotated DODO_WEBHOOK_PAYMENTS_SECRET rejects every delivery, so
+      # no payment activates. A stray unsigned request while real deliveries
+      # verify is not that, hence the second half: no delivery verified in the
+      # same hour. No dashboard link: nothing charts this counter.
+      - uid: gaia-payment-webhook-bad-signature
+        title: Payment webhooks are failing signature verification
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                sum(increase(gaia_payment_webhook_total{job="gaia-api", outcome="invalid_signature"}[1h]))
+                and on() (sum(increase(gaia_payment_webhook_total{job="gaia-api", outcome=~"processed|ignored"}[1h])) < 1)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [2] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} payment
+            webhook deliveries failed signature verification and none verified
+            in the last hour (threshold: more than 2){{ else }}Unable to read
+            the payment webhook counts — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Every payment webhook is being rejected with 401, so no purchase,
+            renewal or cancellation is reaching GAIA and new subscribers are not
+            activated. Dodo keeps retrying, so the events land once verification
+            works again. Compare the webhook signing secret in the Dodo
+            dashboard with the one the API runs with.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-payment-webhook-bad-signature
+        labels:
+          severity: critical
+          service: api
+
+      # 8. Sign-ins are failing at the WorkOS callback.
+      # gaia_oauth_callback_total{flow=login} counts every sign-in callback on
+      # web, desktop and mobile; failed sent the user back to the login page with
+      # an error. Nothing else sees this: the API is up and every probe is green.
+      # No dashboard link: nothing charts this counter.
+      - uid: gaia-login-failing
+        title: Sign-in is failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum (increase(gaia_oauth_callback_total{job="gaia-api", flow="login", outcome="failed"}[30m]))
+                  / clamp_min(sum (increase(gaia_oauth_callback_total{job="gaia-api", flow="login", outcome=~"ok|failed"}[30m])), 1)
+                )
+                and on() (sum (increase(gaia_oauth_callback_total{job="gaia-api", flow="login", outcome="failed"}[30m])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of
+            sign-ins failed in the last 30 minutes (threshold 50%, at least 3
+            failures){{ else }}Unable to read the sign-in callback counts — this
+            rule could not be evaluated, which almost always means Prometheus is
+            down or unreachable.{{ end }}
+          description: >-
+            People are signing in and being sent back to the login page with an
+            error, so new users cannot sign up and signed-out users cannot get
+            in. The API logs each failed WorkOS callback with its error type.
+            Check WorkOS's status, the WorkOS API key and client id the API runs
+            with, and the redirect URIs configured in WorkOS.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-login-failing
+        labels:
+          severity: critical
+          notify: email
+          service: api
+
+      # 9. Integration connects are failing at the Composio callback. Same counter
+      # as rule 8 with flow=integration; kept apart because a user who cannot
+      # connect Gmail is degraded, not locked out. A user who says no on the
+      # consent screen is counted cancelled and is in neither side of the ratio.
+      # No dashboard link: nothing charts this counter.
+      - uid: gaia-integration-connect-failing
+        title: Connecting integrations is failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum (increase(gaia_oauth_callback_total{job="gaia-api", flow="integration", outcome="failed"}[30m]))
+                  / clamp_min(sum (increase(gaia_oauth_callback_total{job="gaia-api", flow="integration", outcome=~"ok|failed"}[30m])), 1)
+                )
+                and on() (sum (increase(gaia_oauth_callback_total{job="gaia-api", flow="integration", outcome="failed"}[30m])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of
+            integration connects failed in the last 30 minutes (threshold 50%,
+            at least 3 failures){{ else }}Unable to read the integration
+            callback counts — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Users who try to connect an app (Gmail, Calendar, Slack and the
+            rest) finish the consent screen and land back in GAIA with an error,
+            so onboarding stalls at its first step. The redirect carries
+            oauth_error, and the API logs the callback's failure. Check
+            Composio's status and whether one toolkit's auth config is the
+            common factor.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-integration-connect-failing
+        labels:
+          severity: warning
+          service: api
+
+      # 10. Composio is reporting connected accounts as dead.
+      # gaia_integration_token_refresh_total{outcome=failed} is a connection event
+      # whose status left the account unusable. One user revoking access is one
+      # event; many in an hour is our OAuth app or a provider. A count, not a
+      # ratio: a live account sends no event to divide by. No dashboard link:
+      # nothing charts this counter.
+      - uid: gaia-integration-token-refresh-failing
+        title: Connected integrations are losing access
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                sum(increase(gaia_integration_token_refresh_total{job="gaia-api", outcome="failed"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} connected
+            accounts lost access in the last hour (threshold: more than 5){{
+            else }}Unable to read the integration token refresh counts — this
+            rule could not be evaluated, which almost always means Prometheus is
+            down or unreachable.{{ end }}
+          description: >-
+            Users' connected apps are being disconnected in number, so their
+            workflows, triggers and briefs lose that app until they reconnect.
+            The API's composio_connection wide events carry the toolkit and
+            status_reason: one toolkit dominating is that provider revoking our
+            OAuth app or a changed scope; every toolkit is Composio.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-integration-token-refresh-failing
+        labels:
+          severity: warning
+          service: api
+
+      # 11. Inbound Composio trigger events are failing in background processing.
+      # gaia_trigger_webhook_total{outcome}: failed is an event (new email,
+      # calendar change) whose matching workflows were never queued, by an error
+      # or the timeout. No dashboard link: nothing charts this counter.
+      - uid: gaia-trigger-webhooks-failing
+        title: Integration triggers are failing to process
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum (increase(gaia_trigger_webhook_total{job="gaia-api", outcome="failed"}[30m]))
+                  / clamp_min(sum (increase(gaia_trigger_webhook_total{job="gaia-api"}[30m])), 1)
+                )
+                and on() (sum (increase(gaia_trigger_webhook_total{job="gaia-api", outcome="failed"}[30m])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of
+            integration trigger events failed to process in the last 30 minutes
+            (threshold 20%, at least 3 failures){{ else }}Unable to read the
+            trigger webhook counts — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Events from connected apps arrived and the workflows and tracked
+            todos that react to them did not start, so a user's 'when I get an
+            email from X' automation silently did nothing. The API logs 'Webhook
+            background processing failed' or 'timed out' with the event type.
+            Check Mongo and Redis health, then the last deploy.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-trigger-webhooks-failing
+        labels:
+          severity: warning
+          service: api
+
+      # 12. One tool is failing more than half its calls.
+      # tool_call_total{tool_name,status}: error is a call that raised or returned
+      # an error result. One instance per tool, so the alert names it; the floor
+      # of five keeps a tool the model misused twice from firing. No dashboard
+      # link: the latency dashboard charts tool duration, not failures.
+      - uid: gaia-tool-calls-failing
+        title: An agent tool is failing most of its calls
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum by (tool_name) (increase(tool_call_total{job="gaia-api", status="error"}[30m]))
+                  / clamp_min(sum by (tool_name) (increase(tool_call_total{job="gaia-api"}[30m])), 1)
+                )
+                and on(tool_name) (sum by (tool_name) (increase(tool_call_total{job="gaia-api", status="error"}[30m])) >= 5)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          headline: >-
+            {{ if $values.B }}The {{ $labels.tool_name }} tool is failing most of its calls{{ else }}An agent tool is failing most of its calls{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of {{
+            $labels.tool_name }} calls failed in the last 30 minutes (threshold
+            50%, at least 5 failures){{ else }}Unable to read the tool call
+            counts — this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            The agent keeps calling this tool and getting an error back, so
+            whatever users ask that needs it fails or is answered without it.
+            The API and worker log each failed call with the tool name and error
+            type. A tool backed by an outside service usually means that service
+            or its key; mcp is every MCP-backed tool together.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-tool-calls-failing
+        labels:
+          severity: warning
+          service: api
+
+      # 13. Storage operations are failing. fs_op_total{operation,mode,status}
+      # counts every sandbox and JuiceFS operation; prod runs at zero errors, so a
+      # fifth of one operation failing is the filesystem, the sandbox provider or
+      # the metadata Redis. One instance per operation.
+      - uid: gaia-storage-ops-failing
+        title: File storage operations are failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum by (operation) (increase(fs_op_total{job="gaia-api", status="error"}[15m]))
+                  / clamp_min(sum by (operation) (increase(fs_op_total{job="gaia-api"}[15m])), 1)
+                )
+                and on(operation) (sum by (operation) (increase(fs_op_total{job="gaia-api", status="error"}[15m])) >= 5)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          headline: >-
+            {{ if $values.B }}File storage {{ $labels.operation }} operations are failing{{ else }}File storage operations are failing{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of {{
+            $labels.operation }} storage operations failed in the last 15
+            minutes (threshold 20%, at least 5 failures){{ else }}Unable to read
+            the storage operation counts — this rule could not be evaluated,
+            which almost always means Prometheus is down or unreachable.{{ end
+            }}
+          description: >-
+            The agent's sandbox and file storage are failing, so code execution,
+            file reads and writes, uploads and artifacts break for every user.
+            The operation says where: sbx_ operations are the sandbox provider,
+            mount and sync operations are JuiceFS and its metadata Redis. The fs
+            field of the API and worker wide events carries last_error_type per
+            operation.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-storage-ops-failing
+          __dashboardUid__: fs-ops
+          __panelId__: "8"
+        labels:
+          severity: warning
+          service: api
+
+      # 14. Executor runs are ending in an error.
+      # executor_run_total{status,queued} counts every run of the worker agent
+      # once, at finalize; prod sees about one error a week, so three in half an
+      # hour at a fifth of all runs is a fault, not a bad request.
+      - uid: gaia-executor-runs-failing
+        title: Agent tasks are failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum (increase(executor_run_total{job="gaia-api", status="error"}[30m]))
+                  / clamp_min(sum (increase(executor_run_total{job="gaia-api"}[30m])), 1)
+                )
+                and on() (sum (increase(executor_run_total{job="gaia-api", status="error"}[30m])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of
+            agent tasks failed in the last 30 minutes (threshold 20%, at least 3
+            failures){{ else }}Unable to read the executor run counts — this
+            rule could not be evaluated, which almost always means Prometheus is
+            down or unreachable.{{ end }}
+          description: >-
+            The work users hand to GAIA (send this, look that up, run this
+            workflow or tracked todo) is ending in an error instead of a result.
+            Read the worker's and the API's executor errors for what the failed
+            runs share: a model provider, the sandbox, a tool, or the Postgres
+            checkpointer.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-executor-runs-failing
+          __dashboardUid__: gaia-latency
+          __panelId__: "12"
+        labels:
+          severity: warning
+          service: api
+
+      # 15. A bot is dead-lettering its deliveries.
+      # gaia_bot_outbound_total{platform,outcome}: failed is a reply the bot gave
+      # up on and sent to the dead-letter queue. The API generated the reply, so
+      # nothing on the API side sees this. One instance per platform. No dashboard
+      # link: nothing charts the bot counters.
+      - uid: gaia-bot-outbound-failing
+        title: Bot replies are failing to deliver
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum by (platform) (increase(gaia_bot_outbound_total{job="bots", outcome="failed"}[30m]))
+                  / clamp_min(sum by (platform) (increase(gaia_bot_outbound_total{job="bots"}[30m])), 1)
+                )
+                and on(platform) (sum by (platform) (increase(gaia_bot_outbound_total{job="bots", outcome="failed"}[30m])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          headline: >-
+            {{ if $values.B }}{{ $labels.platform | title }} bot replies are failing to deliver{{ else }}Bot replies are failing to deliver{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of {{
+            $labels.platform }} deliveries failed in the last 30 minutes
+            (threshold 20%, at least 3 failures){{ else }}Unable to read the bot
+            delivery counts — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            GAIA wrote replies, briefs or notifications for users on this
+            platform and the bot could not send them. The messages are in that
+            platform's dead-letter queue and can be replayed. The bot logs each
+            one as a delivery failure with its reason: a revoked bot token, the
+            platform's API down or rate limiting, or a message the platform
+            rejects.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-bot-outbound-failing
+        labels:
+          severity: warning
+          service: bots
+
+      # 16. A bot is losing the messages users send it.
+      # gaia_bot_inbound_total{platform,outcome}: failed is a message or command
+      # whose reply was lost, which is the bot failing to hand it to the API; a
+      # refusal the user was told about counts ok. One instance per platform. No
+      # dashboard link: nothing charts the bot counters.
+      - uid: gaia-bot-inbound-failing
+        title: Messages sent to a bot are getting no reply
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum by (platform) (increase(gaia_bot_inbound_total{job="bots", outcome="failed"}[30m]))
+                  / clamp_min(sum by (platform) (increase(gaia_bot_inbound_total{job="bots"}[30m])), 1)
+                )
+                and on(platform) (sum by (platform) (increase(gaia_bot_inbound_total{job="bots", outcome="failed"}[30m])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          headline: >-
+            {{ if $values.B }}Messages to the {{ $labels.platform | title }} bot are getting no reply{{ else }}Messages sent to a bot are getting no reply{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of
+            messages sent to the {{ $labels.platform }} bot got no reply in the
+            last 30 minutes (threshold 20%, at least 3 failures){{ else }}Unable
+            to read the bot inbound counts — this rule could not be evaluated,
+            which almost always means Prometheus is down or unreachable.{{ end
+            }}
+          description: >-
+            Users on this platform are messaging GAIA and hearing nothing back.
+            The bot received the message and could not hand it to the API: the
+            API is down or slow (its own alerts will be firing), or this bot's
+            API key or URL is wrong, which nothing else can see. The bot logs
+            chat_post_refused or command_dispatch_failed with the reason.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-bot-inbound-failing
+        labels:
+          severity: warning
+          service: bots
+
+      # 17. Voice sessions are closing on an error.
+      # gaia_voice_session_total{outcome}: error is a session LiveKit closed
+      # because a model or the room failed. Voice is low volume, so the window is
+      # an hour and the floor three. No dashboard link: the voice dashboard charts
+      # lk_agents_* only.
+      - uid: gaia-voice-sessions-failing
+        title: Voice calls are ending in errors
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                (
+                  sum (increase(gaia_voice_session_total{job="voice_agent", outcome="error"}[1h]))
+                  / clamp_min(sum (increase(gaia_voice_session_total{job="voice_agent"}[1h])), 1)
+                )
+                and on() (sum (increase(gaia_voice_session_total{job="voice_agent", outcome="error"}[1h])) >= 3)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.3] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of
+            voice calls ended in an error in the last hour (threshold 30%, at
+            least 3 failures){{ else }}Unable to read the voice session counts —
+            this rule could not be evaluated, which almost always means
+            Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Voice calls are dropping mid-conversation. The worker is up
+            (gaia-voice-agent-down is the page when it is not) but its sessions
+            fail: the speech-to-text, text-to-speech or language model behind it
+            is erroring, or LiveKit is. The worker logs 'session error' with the
+            error type and whether it was recoverable.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-voice-sessions-failing
+        labels:
+          severity: warning
+          service: voice_agent
+
+      # 18. The API refused GAIA's own web server. A request with a valid
+      # INTERNAL_API_TOKEN is the web app rendering a page for a visitor, so a
+      # 401 or 403 on it is always our bug: a page calls a route that does not
+      # admit the web server. A few stray requests stay under the threshold; a
+      # page refused on every render crosses it and holds it within the hour.
+      # No dashboard link: nothing charts this counter.
+      - uid: gaia-web-server-refused
+        title: The API is refusing the web app's own requests
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_internal_caller_refused_total{job="gaia-api"}[30m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The API refused {{ printf "%.0f" $values.B.Value }}
+            requests from GAIA's web server in the last 30 minutes (threshold: more
+            than 5){{ else }}Unable to read the web server refusal count — this rule
+            could not be evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            A page of the web app calls an API route while it renders, and the
+            route answers 401 or 403 because it does not admit the web server.
+            Visitors see that page degraded or with a piece missing, and nothing
+            errors. Find the route in the API's http_request logs (status 401 or
+            403, user agent node), then admit the internal caller on it or stop
+            the page calling it.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-web-server-refused
+        labels:
+          severity: warning
+          service: api
+
+      # 19. Workers AI is rate limiting us beyond its daily bursts. Measured
+      # baseline (2026-11): three bursts a day of 250-420 rate limited calls,
+      # each inside one hour, on the worker, and near zero otherwise. So three
+      # hours hold one burst (420 at most) or, back to back, two (840). More
+      # than 1000 is either one hour at over twice the largest burst or burst-level
+      # rate limiting that did not stop. Slack only. No dashboard link: nothing
+      # charts this counter.
+      - uid: gaia-workers-ai-rate-limited
+        title: Workers AI is rate limiting us more than usual
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 10800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_llm_call_total{job="gaia-api", provider="cloudflare", outcome="rate_limited"}[3h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [1000] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Workers AI rate limited {{ printf "%.0f" $values.B.Value }}
+            model calls in the last 3 hours (threshold: more than 1000; a normal
+            daily burst is 250 to 420 in one hour){{ else }}Unable to read the
+            Workers AI rate limit count — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Workers AI is refusing more model calls than its usual daily bursts.
+            A refused call goes straight to the fallback model, at that model's
+            cost, so users mostly still get an answer; a call with no fallback
+            is retried and then fails. Check which job and label is sending the
+            calls (the llm_call log lines with error_family rate_limit), then
+            the Workers AI limits on the Cloudflare account and whether a
+            background job is looping.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-workers-ai-rate-limited
+        labels:
+          severity: warning
+          service: api
+
+  # Log rules read Loki, not Prometheus, so pint and promtool cannot test them:
+  # tools/alert-rules/extract_promql.py validates their shape and names them as
+  # log rules, and the LogQL is verified against Loki when the rule is written.
+  - orgId: 1
+    name: gaia-logs
+    folder: GAIA
+    interval: 5m
+    rules:
+      # 1. One service keeps logging the same error. Every log.error() writes a
+      # line at level ERROR whose message is a constant, so the message is the
+      # grouping key; the boundary roll-ups (http_request, worker_task,
+      # background_task, bot_event) repeat those errors in their errors[] and
+      # are left out so one occurrence counts once. Eight a day is one every
+      # three hours: on a normal prod day about ten messages reach it and the
+      # other 25 occurred at most five times. One instance per service and
+      # message. No dashboard link: the lines are read in Explore.
+      - uid: gaia-error-repeating
+        title: A service keeps logging the same error
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              expr: >-
+                sum by (service_name, message) (count_over_time({service_name=~".+", level=~"ERROR|CRITICAL"}
+                | json message
+                | message!~"http_request|worker_task|background_task|bot_event" [24h]))
+              queryType: instant
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [25] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          headline: >-
+            {{ if $values.B }}{{ $labels.service_name }} keeps logging: {{ printf "%.80s" $labels.message }}{{ else }}A service keeps logging the same error{{ end }}
+          summary: >-
+            {{ if $values.B }}{{ $labels.service_name }} logged "{{ $labels.message }}"
+            {{ printf "%.0f" $values.B.Value }} times in the last 24 hours (threshold:
+            more than 25){{ else }}Unable to read the error log counts — this rule
+            could not be evaluated, which almost always means Loki is down or
+            unreachable.{{ end }}
+          description: >-
+            The same error keeps happening in one service and no metric alert
+            covers it. Pull the lines in Grafana Explore on the Loki datasource:
+            {service_name="<service>", level="ERROR"} |= "<message>". Each line
+            carries error_type and the fields of the call that failed. The fix
+            is the bug behind it, or, when the line is not an error anyone
+            should act on, logging it at warning instead.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-error-repeating
+        labels:
+          severity: warning
+          service: logs

@@ -1,0 +1,75 @@
+---
+title: "Performance"
+description: "All performance improvements shipped across harijiPA releases."
+icon: "gauge"
+---
+
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [API v0.26.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.26.0)
+- **Faster Chat Turns**: Less waiting around the model call on web and bots, and a tracked todo recalls memories from its title instead of its whole brief.
+- **Lighter Streams**: The chat stream sends each card once, then only what changed, and picks up where it left off after a reconnect.
+
+## [Web v0.27.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.27.0)
+- **Faster Start**: The app opens without waiting for your plan to load.
+- **Lighter Marketing Pages**: Pages load a third less JavaScript on phones and no longer load the chat app's code.
+
+</Update>
+
+<Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.25.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.25.0)
+- **Faster First Token**: The context reads that gate a chat reply are cached, so replies start sooner.
+- **Memory Recall Doesn't Hold Up Chat**: Recall gives up after five seconds instead of adding 30 to 40 seconds when the embedding service is overloaded, and its ranking step does half the work.
+
+</Update>
+
+<Update label="Aug 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.22.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.22.0)
+- **Cheaper, Faster Turns**: The prompt prefix is now stable across a conversation, so follow-up turns hit the provider's cache instead of re-paying for the whole history.
+- **Leaner Tool Results**: Large tool outputs are compacted into a digest before they reach the model, keeping long tool chains fast.
+- **Long Conversations Stay Light**: Saved conversation state no longer stacks a fresh copy of the system prompt on every run, which had been quietly growing the cost of every follow-up.
+- **Steadier Memory Search**: Embedding and vector writes are now bounded, fixing the file-handle exhaustion that could stall memory lookups under load.
+
+</Update>
+
+<Update label="Jun 30, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+## [API v0.21.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.21.0)
+- **Faster Agent State**: Reworked conversation checkpoint storage to remove O(N²) growth, keeping long conversations fast.
+- **Faster Code Sandbox**: A more reliable sandbox file mount cut cold starts from roughly 76–104s to about 31s, and warm starts to about 2s.
+
+</Update>
+
+<Update label="Jun 13, 2026" description="API, Web, Mobile, Bots, CLI">
+
+## [API v0.18.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.18.0)
+- **Lower Chat Cost**: Byte-stable prompt caching cut chat-stream input cost by roughly 46% with more accurate billing.
+- **Leaner Backend**: Reduced backend memory usage by dropping unused heavy dependencies.
+
+## [Web v0.19.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.19.0)
+- **Faster Landing Page**: Largest Contentful Paint on the landing page dropped from about 6s to 0.47s.
+
+</Update>
+
+<Update label="Apr 5, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [API v0.17.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.17.0)
+- **Todos Performance**: Faster loading and smoother interactions across the [tasks and todos](/guides/tasks-todos) experience.
+
+## [Web v0.18.0](https://github.com/theexperiencecompany/gaia/releases/tag/web-v0.18.0)
+- **Todos UX**: Significant speed improvements to the [tasks and todos](/guides/tasks-todos) view, including faster filtering and smoother animations.
+- **Frontend Load Times**: Reduced initial bundle size for faster page loads across the app.
+
+## [Mobile v0.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/mobile-v0.5.0)
+- **Todos Performance**: Faster task loading and smoother scrolling in the mobile todos view.
+
+</Update>
+
+<Update label="Feb 23, 2026" description="API, Web, Bots, CLI">
+
+## [API v0.15.0](https://github.com/theexperiencecompany/gaia/releases/tag/api-v0.15.0)
+- **Agent Flow Latency**: Optimized agent execution flow to reduce tool-calling latency across all agent nodes
+
+</Update>

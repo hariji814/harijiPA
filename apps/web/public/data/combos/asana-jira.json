@@ -1,0 +1,69 @@
+{
+  "slug": "asana-jira",
+  "toolA": "Asana",
+  "toolASlug": "asana",
+  "toolB": "Jira",
+  "toolBSlug": "jira",
+  "tagline": "Sync Asana project tasks with Jira engineering tickets automatically",
+  "metaTitle": "Asana + Jira Integration: Asana Tasks to Jira Tickets",
+  "metaDescription": "Create Jira tickets from Asana tasks and mirror Jira status back to Asana. harijiPA keeps product and engineering in sync. See the setup steps.",
+  "keywords": [
+    "Asana Jira integration",
+    "Asana Jira sync",
+    "Asana Jira automation",
+    "product engineering sync",
+    "Asana to Jira tickets",
+    "project management integration"
+  ],
+  "intro": "Product teams track work in Asana while engineering teams work in Jira. The gap between them is where projects slow down — product managers create tasks that need corresponding tickets, status updates must be manually mirrored across both tools, and neither side has full visibility into the other.\n\nharijiPA synchronizes the two so the right information is in both places without double entry. Tasks create tickets. Ticket status changes update the matching task. Product managers see engineering progress in Asana. Engineers see product context in Jira. Both teams work in their preferred tool while harijiPA keeps them aligned.",
+  "useCases": [
+    {
+      "title": "Asana task to Jira ticket creation",
+      "description": "When a task requires engineering work, harijiPA creates a corresponding ticket with the product context, acceptance criteria, and due date from the task."
+    },
+    {
+      "title": "Jira status mirrored to Asana",
+      "description": "As tickets progress through engineering workflow stages, harijiPA updates the linked task status so product managers see real-time engineering progress without checking the tickets."
+    },
+    {
+      "title": "Deadline alerts on tickets",
+      "description": "When a task has a product deadline, harijiPA adds that deadline context to the linked ticket so engineers understand the business urgency behind their technical work."
+    },
+    {
+      "title": "Bug escalation to the product team",
+      "description": "High-severity bugs automatically create tasks in the product team's project so product managers can track customer-facing impact and coordinate response communications."
+    },
+    {
+      "title": "Release planning coordination",
+      "description": "Asana release milestones link to Jira fix versions so harijiPA can report on what percentage of planned release work is complete, giving product teams accurate launch confidence."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Asana and Jira to harijiPA",
+      "description": "Authorize harijiPA with your Asana workspace and Jira project. Define the mapping between the two sets of projects."
+    },
+    {
+      "step": "Configure bidirectional sync rules",
+      "description": "Set which task events create tickets, which ticket status changes update the task, and how fields map between the two systems."
+    },
+    {
+      "step": "Product and engineering work in their preferred tools",
+      "description": "harijiPA handles all status synchronization automatically. Both teams get the visibility they need without using each other's tools."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA map Asana custom fields to Jira custom fields?",
+      "answer": "Yes. Custom fields on a task can map to custom fields on a ticket so specialized metadata like client name, budget code, or component area is preserved when items sync between the two tools."
+    },
+    {
+      "question": "What happens if someone updates the task and the ticket at the same time?",
+      "answer": "harijiPA uses timestamp-based conflict resolution, applying the most recent update as the source of truth. For critical fields, you can configure which tool takes priority in conflict scenarios."
+    },
+    {
+      "question": "Does harijiPA support syncing between portfolios and epics?",
+      "answer": "Yes. Portfolios can map to epics, giving product leadership a cross-tool view where portfolio progress reflects the actual issue completion underneath."
+    }
+  ]
+}

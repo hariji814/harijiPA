@@ -1,0 +1,482 @@
+"""WorkOS session auth middleware + get_current_user dependency."""
+
+from collections.abc import Awaitable, Callable
+
+from fastapi import Request, Response
+from posthog import identify_context, new_context
+from pydantic import TypeAdapter, ValidationError
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp
+from workos import AsyncWorkOSClient
+
+from app.api.v1.middleware.agent_auth import verify_agent_token
+from app.api.v1.middleware.client_type import (
+    BACKGROUND_REQUEST_ORIGIN,
+    REQUEST_ORIGIN_HEADER,
+    request_client_source,
+)
+from app.config.settings import settings
+from app.config.workos import get_async_workos_client
+from app.constants.analytics import POSTHOG_PROVIDER_KEY, POSTHOG_SESSION_HEADER
+from app.constants.auth import (
+    AGENT_TOKEN_PATHS,
+    BOT_API_KEY_HEADER,
+    DEV_USER_HEADER,
+    DEV_USER_MISSING_HINT,
+    SESSION_HINT_COOKIE,
+    WOS_SESSION_COOKIE,
+    WOS_SESSION_MAX_AGE_SECONDS,
+)
+from app.constants.error_codes import NOT_AUTHENTICATED
+from app.constants.log_tags import LogTag
+from app.core.lazy_loader import providers
+from app.core.request_context import set_authenticated_user
+from app.db.repositories.users import user_repository
+from app.models.chat_models import ConversationSource
+from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import ErrorEnvelope, error_response
+from app.services.turn_timings import TurnStep, turn_step
+from app.utils.auth_utils import (
+    authenticate_workos_session,
+    build_user_context,
+    clear_session_hint_cookie,
+    resolve_dev_bypass_user,
+    set_session_cookie,
+    set_session_hint_cookie,
+)
+from app.utils.local_auth_utils import (
+    LOCAL_SESSION_COOKIE,
+    SESSION_TTL_SECONDS,
+    LocalSessionFailure,
+    authenticate_local_session,
+)
+from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
+from shared.py.analytics.catalog.properties import Identifier
+from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
+from shared.py.wide_events import log
+
+
+def get_current_user(request: Request) -> AuthenticatedUser | None:
+    """Return the authenticated user on request.state, or None."""
+    user = getattr(request.state, "user", None)
+    return user if isinstance(user, AuthenticatedUser) else None
+
+
+#: Routes a third party calls on its own schedule, not a user's request.
+WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
+
+
+def request_analytics_context(request: Request) -> AnalyticsContext:
+    """Attribute a request: a webhook is the worker's, a client's automatic request is system work.
+
+    A request in a session staff started by impersonating the user is staff's;
+    anything else is its caller's own action. The surface is the client that
+    sent it: a bot (its API key), the voice worker (the agent token only voice
+    sessions mint) or the web or desktop app.
+    """
+    if request.url.path.startswith(WEBHOOK_PATH_PREFIXES):
+        return worker_context(Trigger.WEBHOOK)
+    user = get_current_user(request)
+    if getattr(request.state, "bot_api_key_valid", False):
+        surface = EntrySurface.BOT
+    elif user is not None and user.impersonated:
+        surface = EntrySurface.VOICE
+    elif request_client_source(request) is ConversationSource.DESKTOP:
+        surface = EntrySurface.DESKTOP
+    else:
+        surface = EntrySurface.WEB
+    if request.headers.get(REQUEST_ORIGIN_HEADER) == BACKGROUND_REQUEST_ORIGIN:
+        attribution = Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=surface)
+    else:
+        actor = Actor.STAFF if user is not None and user.impersonator else Actor.USER
+        attribution = Attribution(actor=actor, trigger=Trigger.INTERACTIVE, surface=surface)
+    return AnalyticsContext(
+        attribution=attribution, posthog_session_id=_posthog_session_id(request)
+    )
+
+
+def _posthog_session_id(request: Request) -> str | None:
+    """Read the browser's PostHog session id; a malformed one joins no session."""
+    session_id = request.headers.get(POSTHOG_SESSION_HEADER)
+    if session_id is None:
+        return None
+    try:
+        return _SESSION_ID.validate_python(session_id)
+    except ValidationError:
+        log.warning("posthog_session_header_rejected", length=len(session_id))
+        return None
+
+
+_SESSION_ID: TypeAdapter[str] = TypeAdapter(Identifier)
+
+
+class PostHogRequestContextMiddleware(BaseHTTPMiddleware):
+    """Bind the request's analytics context and PostHog identity.
+
+    Runs inside WorkOS and bot authentication, so the user is the stable Mongo
+    id whichever way the request authenticated, and the context knows which
+    client the request came from. Only a request the user made counts as
+    activity; a client's automatic request is the agent's.
+    """
+
+    async def dispatch(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        context = request_analytics_context(request)
+        with analytics_context(context):
+            user = get_current_user(request)
+            user_id = user.user_id if user else None
+            # An unconfigured provider resolves to None (SILENT strategy), so this one
+            # check covers both a missing token and an unbuilt client.
+            if not user_id or providers.get(POSTHOG_PROVIDER_KEY) is None:
+                return await call_next(request)
+            # capture_exceptions=False is load-bearing: autocapture uses the
+            # unconfigured module-level posthog client, which raises and REPLACES
+            # the real exception; unhandled_exception_handler already captures it.
+            with new_context(capture_exceptions=False):  # pragma: no mutate — None is falsy too
+                identify_context(str(user_id))
+                return await call_next(request)
+
+
+def _response_sets_hint(response: Response) -> bool:
+    """Whether the route already set or cleared the signed-in hint (login, logout, rotation)."""
+    prefix = f"{SESSION_HINT_COOKIE}="
+    return any(header.startswith(prefix) for header in response.headers.getlist("set-cookie"))
+
+
+def _sync_session_hint(
+    request: Request, response: Response, *, session_cookie: str, max_age: int
+) -> None:
+    """Keep the signed-in hint matching the session cookie the request carried.
+
+    A session from before the hint existed gets one; a hint whose session is gone or
+    rejected is dropped, so the web stops asking /user/me. A transient auth error
+    (no auth_failure recorded) leaves it alone.
+    """
+    if _response_sets_hint(response):
+        return
+    has_session = bool(request.cookies.get(session_cookie))
+    has_hint = SESSION_HINT_COOKIE in request.cookies
+    if request.state.authenticated:
+        if has_session and not has_hint:
+            set_session_hint_cookie(response, request, max_age=max_age)
+    elif has_hint and (not has_session or getattr(request.state, "auth_failure", None)):
+        clear_session_hint_cookie(response, request)
+
+
+class WorkOSAuthMiddleware(BaseHTTPMiddleware):
+    """Authenticate WorkOS session cookies; populate request.state.user.
+
+    Handles cookie refresh and an agent-token fallback for the voice worker's
+    conversation routes. Unauthenticated requests still pass through — route handlers
+    are responsible for enforcing auth via :func:get_current_user.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        workos_client: AsyncWorkOSClient | None = None,
+        exclude_paths: list[str] | None = None,
+    ) -> None:
+        super().__init__(app)
+        # Only AUTH_MODE="workos" has a WorkOS client: local (self-host) mode
+        # runs with no WorkOS credentials configured, so constructing the
+        # client there would either raise or carry a useless None-keyed client.
+        self.workos: AsyncWorkOSClient | None = (
+            workos_client
+            if workos_client is not None
+            else (None if settings.deployment.local_auth else get_async_workos_client())
+        )
+        self.exclude_paths = exclude_paths or [
+            "/docs",
+            "/redoc",
+            "/openapi.json",
+            "/api/v1/oauth/login",
+            "/api/v1/oauth/workos/callback",
+            "/api/v1/oauth/workos/mobile/callback",
+            "/api/v1/oauth/workos/desktop/callback",
+            "/health",
+            "/api/v1/bot",
+            "/api/v1/webhook",
+            "/metrics",
+            # Public desktop release lookup for the marketing download page.
+            # Scoped to /releases so the authed /desktop/tool-result bridge stays
+            # protected.
+            "/api/v1/desktop/releases",
+            # Login-free connect link — self-authenticates via a single-use,
+            # server-bound connect code (see connect_link_service).
+            "/api/v1/integrations/connect-link",
+            # Device bridge: the daemon isn't logged in, so these self-authenticate
+            # (pairing code / refresh credential / device JWT). /device/pair/approve
+            # needs a session, so subroutes are listed explicitly, not by prefix.
+            "/api/v1/device/pair/start",
+            "/api/v1/device/pair/poll",
+            "/api/v1/device/token",
+            "/api/v1/device/servers",
+            # One-click email unsubscribe — opened from mail clients with no
+            # session; the HMAC-signed token authenticates the user itself.
+            "/api/v1/notifications/unsubscribe",
+            # Code mode's sandbox callbacks — the E2B script has no session; both
+            # routes authenticate via the run's HMAC token (execute_token.py).
+            "/api/v1/sandbox/execute",
+            "/api/v1/sandbox/tool-schema",
+            # Lab lifecycle pushes — the sandbox hooks have no session either;
+            # same HMAC token scheme, verified in-handler (see lab_events.py).
+            "/api/v1/lab/events",
+            # Single-purpose file-share downloads: fetched server-side by
+            # Composio with no session; the unguessable token authenticates the
+            # grant. Trailing slash avoids matching the rest of /api/v1/files.
+            "/api/v1/files/s/",
+            # Dev identity router (dev only): excluded so the mint endpoint is
+            # reachable before any user exists, or the bypass 401s the request
+            # that bootstraps it. Trailing slash avoids matching "/api/v1/device".
+            "/api/v1/dev/",
+        ]
+        # Local-mode-only public surfaces: signup and login must be reachable
+        # before any session exists, and the setup status probe and provider
+        # catalog are read pre-auth. In workos mode these stay authenticated.
+        if settings.deployment.local_auth:
+            self.exclude_paths += [
+                "/api/v1/auth/signup",
+                "/api/v1/auth/login",
+                "/api/v1/setup/status",
+                "/api/v1/setup/catalog",
+            ]
+        # Exact-match exclusions — ``startswith`` on these would make
+        # ``/api/v1/setup/status/evil`` bypass auth. Only the literal path is
+        # public; any suffix must be authenticated.
+        _exact_candidates: set[str] = {
+            "/api/v1/auth/signup",
+            "/api/v1/auth/login",
+            "/api/v1/setup/status",
+            "/api/v1/setup/catalog",
+        }
+        self._exclude_exact: set[str] = _exact_candidates.intersection(self.exclude_paths)
+        # Everything else in exclude_paths is an intentional prefix (docs covers
+        # docs/... too). Matching uses path == p or startswith(p + "/") so
+        # /docs does not match /docsfoo.
+        self._exclude_prefix: list[str] = [
+            p for p in self.exclude_paths if p not in self._exclude_exact
+        ]
+        self.user_cache_expiry = 3600
+        self.dev_bypass_email = (
+            settings.DEV_AUTH_BYPASS_EMAIL if settings.deployment.dev_tools else None
+        )
+        if self.dev_bypass_email:
+            log.warning(
+                f"{LogTag.API} DEV AUTH BYPASS ACTIVE — every request is "
+                f"authenticated as the bypass user (development only)",
+                dev_bypass_email=self.dev_bypass_email,
+            )
+
+    def _is_excluded(self, path: str) -> bool:
+        """Whether path is excluded from authentication."""
+        if path in self._exclude_exact:
+            return True
+        return any(path == p or path.startswith(p.rstrip("/") + "/") for p in self._exclude_prefix)
+
+    async def dispatch(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Authenticate, then invoke the next handler. Refresh cookies on the way out."""
+        if self._is_excluded(request.url.path):
+            self._publish_user(request)
+            return await call_next(request)
+
+        # A bot names its user with its own token, so it authenticates exactly as in production.
+        if self.dev_bypass_email and BOT_API_KEY_HEADER not in request.headers:
+            return await self._dispatch_dev_bypass(request, call_next)
+
+        # Self-host mode: authenticate via the local session JWT instead of
+        # WorkOS. Everything below (agent-token fallback, cookie refresh) is
+        # WorkOS-specific and skipped entirely.
+        if settings.deployment.local_auth:
+            return await self._dispatch_local_session(request, call_next)
+
+        wos_session = request.cookies.get(WOS_SESSION_COOKIE)
+        if not wos_session:
+            auth_header = request.headers.get("Authorization")
+            if auth_header and auth_header.startswith("Bearer "):
+                wos_session = auth_header.split(" ", 1)[1]
+
+        request.state.user = None
+        request.state.authenticated = False
+        request.state.new_session = None
+
+        with turn_step(TurnStep.AUTH):
+            if wos_session:
+                await self._authenticate_wos_session(request, wos_session)
+            await self._authenticate_agent_token(request, auth_provider="workos")
+
+        self._publish_user(request)
+        response = await call_next(request)
+
+        if hasattr(request.state, "new_session") and request.state.new_session:
+            set_session_cookie(
+                response,
+                request,
+                name=WOS_SESSION_COOKIE,
+                value=request.state.new_session,
+                max_age=WOS_SESSION_MAX_AGE_SECONDS,
+            )
+        else:
+            _sync_session_hint(
+                request,
+                response,
+                session_cookie=WOS_SESSION_COOKIE,
+                max_age=WOS_SESSION_MAX_AGE_SECONDS,
+            )
+
+        return response
+
+    async def _authenticate_wos_session(self, request: Request, wos_session: str) -> None:
+        """Resolve a WorkOS session cookie/bearer onto request.state."""
+        try:
+            user_info, new_session = await authenticate_workos_session(
+                session_token=wos_session, workos_client=self.workos
+            )
+        except Exception as e:
+            log.error(
+                f"{LogTag.API} auth_middleware_error",
+                auth_failure=type(e).__name__,
+                path=request.url.path,
+                method=request.method,
+                session_present=True,
+                error=str(e),
+            )
+            # Don't block request on auth failures - routes can handle this
+            return
+        if user_info is None:
+            # Can't log.set() here — this runs outside LoggingMiddleware's context, so
+            # wide event fields would be wiped by log.reset(). Stash the reason instead
+            # so the route layer can log it inside the right context.
+            request.state.auth_failure = "invalid_or_expired_session"
+            return
+        request.state.user = user_info
+        request.state.authenticated = True
+        if new_session:
+            request.state.new_session = new_session
+
+    async def _authenticate_agent_token(self, request: Request, *, auth_provider: str) -> None:
+        """Resolve an agent bearer token onto request.state, if it carries one.
+
+        One implementation serves both dispatch branches: the voice worker
+        presents an AGENT_SECRET-signed JWT instead of a browser cookie, honoured
+        only on AGENT_TOKEN_PATHS. auth_provider names which session
+        system the request would otherwise have used.
+        """
+        if request.state.authenticated or not AGENT_TOKEN_PATHS.fullmatch(request.url.path):
+            return
+        auth_header = request.headers.get("Authorization")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return
+        agent_info = verify_agent_token(auth_header.split(" ", 1)[1])
+        if not agent_info:
+            return
+        try:
+            user_data = await user_repository.get(agent_info.user_id)
+        except Exception as e:
+            log.error(
+                f"{LogTag.API} Invalid user_id in agent token",
+                error_type=type(e).__name__,
+                error=str(e),
+            )
+            return
+        if user_data is None:
+            return
+        # Same shape as the WorkOS session path: the shared builder spreads the full doc so
+        # the agent token carries timezone + onboarding. Hand-picking fields here dropped
+        # them, so voice mode lost the user's system instructions.
+        request.state.user = build_user_context(
+            user_data,
+            auth_provider=auth_provider,
+            impersonated=True,
+        )
+        request.state.authenticated = True
+
+    async def _dispatch_dev_bypass(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Authenticate the request as a dev user, skipping WorkOS.
+
+        Only reachable when DEV_AUTH_BYPASS_EMAIL is set (dev only). Target
+        user resolved in order: X-Dev-User header, dev_bypass_user cookie,
+        then DEV_AUTH_BYPASS_EMAIL. An email with no Mongo user 401s loud,
+        naming the fix (mint via the dev router) rather than a generic error.
+        """
+        request.state.user = None
+        request.state.authenticated = False
+        request.state.new_session = None
+
+        target_email, user_data = await resolve_dev_bypass_user(request)
+        if user_data is None:
+            log.error(
+                f"{LogTag.API} Dev bypass target has no Mongo user",
+                target_email=target_email,
+                dev_impersonated=bool(request.headers.get(DEV_USER_HEADER)),
+            )
+            return error_response(
+                401,
+                ErrorEnvelope(
+                    message=f"No harijiPA user exists for {target_email!r} — {DEV_USER_MISSING_HINT}",
+                    code=NOT_AUTHENTICATED,
+                ),
+            )
+
+        request.state.user = build_user_context(user_data, auth_provider="workos", dev_bypass=True)
+        request.state.authenticated = True
+        self._publish_user(request)
+        response = await call_next(request)
+        # The bypass has no session cookie; the hint still lets marketing pages show the dev user.
+        if SESSION_HINT_COOKIE not in request.cookies and not _response_sets_hint(response):
+            set_session_hint_cookie(response, request, max_age=WOS_SESSION_MAX_AGE_SECONDS)
+        return response
+
+    async def _dispatch_local_session(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Authenticate a local (self-host) session JWT and pass through.
+
+        An absent, invalid, or expired session leaves request.state.user as None
+        and the request flows on; route handlers enforce auth via get_current_user.
+        Read from the gaia_session cookie with the WorkOS path's Bearer fallback;
+        no refresh step, as tokens carry a fixed 30-day expiry.
+        """
+        request.state.user = None
+        request.state.authenticated = False
+        request.state.new_session = None
+
+        token: str | None = request.cookies.get(LOCAL_SESSION_COOKIE)
+        if not token:
+            auth_header = request.headers.get("Authorization")
+            if auth_header and auth_header.startswith("Bearer "):
+                token = auth_header.split(" ", 1)[1]
+
+        if token:
+            session = await authenticate_local_session(token)
+            if isinstance(session, AuthenticatedUser):
+                request.state.user = session
+                request.state.authenticated = True
+            # An unavailable check is transient, like the WorkOS path's error: no rejection.
+            elif session is not LocalSessionFailure.UNAVAILABLE:
+                request.state.auth_failure = session
+
+        await self._authenticate_agent_token(request, auth_provider="email")
+
+        self._publish_user(request)
+        response = await call_next(request)
+        _sync_session_hint(
+            request, response, session_cookie=LOCAL_SESSION_COOKIE, max_age=SESSION_TTL_SECONDS
+        )
+        return response
+
+    @staticmethod
+    def _publish_user(request: Request) -> None:
+        """Mirror request.state.user into the request ContextVar.
+
+        Read back from request.state rather than taking the value as an
+        argument, so this can never drift from what the handler sees. Must run
+        before call_next — that is where the downstream task is created, and
+        the task inherits the context as it stands at that moment.
+        """
+        set_authenticated_user(get_current_user(request))

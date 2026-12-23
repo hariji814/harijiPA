@@ -1,0 +1,69 @@
+{
+  "slug": "slack-clickup",
+  "toolA": "Slack",
+  "toolASlug": "slack",
+  "toolB": "ClickUp",
+  "toolBSlug": "clickup",
+  "tagline": "Manage ClickUp tasks and get updates directly inside Slack",
+  "metaTitle": "Slack + ClickUp Integration: Tasks from Emoji Reactions",
+  "metaDescription": "React to a Slack message to create a ClickUp task, get task updates in Slack, and a daily ClickUp digest. harijiPA keeps your lists current. See the setup steps.",
+  "keywords": [
+    "Slack ClickUp integration",
+    "create ClickUp task from Slack",
+    "Slack ClickUp automation",
+    "ClickUp Slack notifications",
+    "project management Slack bot",
+    "ClickUp Slack workflow"
+  ],
+  "intro": "Teams coordinate in Slack but their work lives in ClickUp. Decisions made in channels don't always make it to tasks, and progress updates don't reach the team in chat. harijiPA bridges the two so communication and task management work together.\n\nWith harijiPA, any message can become a task in seconds. Task completions get celebrated in Slack. Overdue tasks alert the right people in chat. Your team spends less time switching between apps and more time doing actual work.",
+  "useCases": [
+    {
+      "title": "Create tasks from messages with emoji reactions",
+      "description": "React to any message with a task emoji and harijiPA automatically creates a task from the message content, posted in the configured list with the message context preserved."
+    },
+    {
+      "title": "Task update notifications in Slack",
+      "description": "When tasks change status, are completed, or become overdue, harijiPA posts intelligent updates to the relevant channel so the team stays informed without checking ClickUp."
+    },
+    {
+      "title": "Daily ClickUp digest in Slack",
+      "description": "harijiPA posts a morning digest to each team member's DM summarizing their tasks due today and any overdue items, which makes prioritizing easy."
+    },
+    {
+      "title": "Sprint summary posts",
+      "description": "At the end of each sprint, harijiPA posts a summary to the team channel showing completed tasks, incomplete items carried over, and velocity metrics."
+    },
+    {
+      "title": "Blocker escalations",
+      "description": "When a task is marked as blocked, harijiPA sends an alert to the task owner and project manager so blockers get addressed immediately rather than sitting unnoticed on the board."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Slack and ClickUp to harijiPA",
+      "description": "Add harijiPA to your workspace and authorize your ClickUp account. Map channels to lists and spaces."
+    },
+    {
+      "step": "Set up task creation and notification preferences",
+      "description": "Configure your preferred task creation method and which events should generate notifications. Start with task completion and blocker alerts."
+    },
+    {
+      "step": "harijiPA bridges chat and task management",
+      "description": "From the moment you connect, harijiPA routes action items from chat into tasks and task updates back to chat, keeping both in sync automatically."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA create ClickUp tasks with subtasks from Slack?",
+      "answer": "Yes. If you describe a task with multiple components in chat, harijiPA can create a parent task with subtasks. You can also ask harijiPA to add subtasks to an existing task from the channel."
+    },
+    {
+      "question": "Does harijiPA support custom statuses when posting updates?",
+      "answer": "Yes. harijiPA reads your custom statuses and uses them in notifications so updates reflect your actual workflow stages rather than generic status names."
+    },
+    {
+      "question": "Can I control which lists generate notifications?",
+      "answer": "Yes. You can enable notifications for specific lists, folders, or spaces and mute others. This prevents low-priority lists from cluttering your team channels."
+    }
+  ]
+}

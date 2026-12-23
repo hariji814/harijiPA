@@ -1,0 +1,69 @@
+{
+  "slug": "asana-figma",
+  "toolA": "Asana",
+  "toolASlug": "asana",
+  "toolB": "Figma",
+  "toolBSlug": "figma",
+  "tagline": "Link Figma design deliverables directly to project tasks in Asana",
+  "metaTitle": "Asana + Figma Integration: Figma Files on Asana Tasks",
+  "metaDescription": "Attach Figma files to Asana tasks and get notified when designs are ready. harijiPA tracks design approval status. See the setup steps.",
+  "keywords": [
+    "Asana Figma integration",
+    "Asana Figma automation",
+    "design project management",
+    "connect Asana and Figma",
+    "Figma design handoff Asana",
+    "design review workflow automation"
+  ],
+  "intro": "Design and project management workflows are tightly coupled but typically tracked in separate tools. Designers work in Figma while project managers track deliverables in Asana, and the handoff between them involves manual link sharing, copy-pasted feedback, and status updates communicated through Slack threads or email chains.\n\nharijiPA connects the two so design progress and project timelines stay synchronized. When a designer marks a file ready for review, harijiPA can automatically update the linked task and notify the relevant stakeholders. When a task enters the design phase, harijiPA can create a file stub and link it back to the task so there is always a single source of truth for design deliverables.\n\nThis integration reduces coordination overhead between design and product teams, accelerates feedback loops, and ensures that design handoffs happen at the right stage of the project rather than after deadlines have already slipped.",
+  "useCases": [
+    {
+      "title": "Auto-attach Figma files to tasks",
+      "description": "When a new file is created for a project, harijiPA automatically attaches the link to the corresponding task so team members always know where to find the latest design assets."
+    },
+    {
+      "title": "Design-ready notifications in Asana",
+      "description": "When a designer updates a file to a Ready for Review status, harijiPA updates the linked task's stage and notifies the assigned reviewer so feedback begins without a separate Slack message."
+    },
+    {
+      "title": "Track design approval status",
+      "description": "harijiPA monitors comment activity on the design files and reflects approval or revision requests as task comments, giving project managers a complete view of the design review lifecycle within their existing tool."
+    },
+    {
+      "title": "Trigger design tasks from Asana milestones",
+      "description": "When a milestone is reached, such as a feature spec being approved, harijiPA creates the corresponding design task in the project and initializes a design file, ensuring design work begins at the right moment."
+    },
+    {
+      "title": "Design handoff to development",
+      "description": "When a design is marked approved, harijiPA transitions the task to a development-ready section and notifies the engineering assignee with the design link, making handoffs automatic and traceable."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Asana and Figma to harijiPA",
+      "description": "Authorize harijiPA to access your task workspace and design account. Configure which projects correspond to which design teams or design projects."
+    },
+    {
+      "step": "Map design stages to task sections",
+      "description": "Define how file statuses, In Progress, Ready for Review, Approved, map to task sections or custom fields so each status change updates the task automatically."
+    },
+    {
+      "step": "harijiPA links design and project work",
+      "description": "harijiPA monitors both tools and propagates status changes, file links, and notifications in real time, so design progress is always visible within the project."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA attach specific frames rather than entire files?",
+      "answer": "Yes. You can configure harijiPA to attach specific frame or component links to tasks, making it easier for reviewers to navigate directly to the relevant part of a complex design file."
+    },
+    {
+      "question": "Does harijiPA sync Figma comments to Asana?",
+      "answer": "harijiPA can summarize comment threads and post them as task comments, giving project managers visibility into design feedback without requiring an account in the design tool."
+    },
+    {
+      "question": "What happens when a design file is updated after approval?",
+      "answer": "harijiPA can detect edits to the file after approval and reopen the review task or notify the team, ensuring that post-approval changes are not silently deployed without another review cycle."
+    }
+  ]
+}

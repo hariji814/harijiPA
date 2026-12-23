@@ -1,0 +1,69 @@
+{
+  "slug": "todoist-trello",
+  "toolA": "Todoist",
+  "toolASlug": "todoist",
+  "toolB": "Trello",
+  "toolBSlug": "trello",
+  "tagline": "Sync personal Todoist tasks to team Trello boards without manual copying",
+  "metaTitle": "Trello Todoist Integration: Sync Cards and Tasks Both Ways",
+  "metaDescription": "Publish Todoist tasks as Trello cards and pull assigned cards into Todoist, with completion kept in sync. harijiPA updates client boards. See the setup steps.",
+  "keywords": [
+    "Todoist Trello integration",
+    "Todoist Trello sync",
+    "create Trello card from Todoist",
+    "sync Todoist to Trello",
+    "Todoist Trello automation",
+    "personal task Trello board"
+  ],
+  "intro": "Trello's visual Kanban boards are a team staple for tracking shared work, but many individuals prefer Todoist's list-based interface for their own task management. The problem is that work captured privately there rarely makes it onto the team board in a timely way, creating gaps between what you've committed to and what your team can see.\n\nharijiPA connects the two so that tasks flow between them automatically. When a Todoist task is ready to share with the team, harijiPA can create a Trello card in the right board and list, complete with description, due date, and labels. When a card is assigned to you, harijiPA can pull it into your personal inbox for tracking. Completions and archive actions propagate both ways so neither side falls out of date.\n\nThis suits small teams who use the shared board as their project view but allow individuals to use their preferred personal tools, and freelancers who manage their own work privately but share progress with clients on a board.",
+  "useCases": [
+    {
+      "title": "Publish Todoist tasks as Trello cards",
+      "description": "When a task is ready for team visibility, harijiPA creates a corresponding card on the designated board and list, carrying across the title, description, due date, and any relevant labels."
+    },
+    {
+      "title": "Pull assigned Trello cards into Todoist",
+      "description": "harijiPA watches for cards assigned to you and adds them to your inbox with due dates and priority so your daily review stays centralized in your preferred app."
+    },
+    {
+      "title": "Keep completion status synchronized",
+      "description": "Checking off a task archives the linked card, and moving a card to Done marks the task complete, so both views stay accurate without manual housekeeping."
+    },
+    {
+      "title": "Client project board updates",
+      "description": "Freelancers can capture work during the day and let harijiPA push completed items to a client-facing board each evening, giving clients visibility without requiring a change in personal workflow."
+    },
+    {
+      "title": "Meeting action items to Kanban cards",
+      "description": "Action items captured during a meeting are automatically distributed to the right boards and assigned to the right team members, turning meeting notes into trackable Kanban cards."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Todoist and Trello to harijiPA",
+      "description": "Authenticate both accounts in harijiPA's integration settings using OAuth. harijiPA only requests access to the boards and projects you specify, keeping unrelated data private."
+    },
+    {
+      "step": "Map projects to boards and lists",
+      "description": "Tell harijiPA which projects should sync to which boards, and which list newly promoted tasks should land in. You can define different mappings for different teams or clients."
+    },
+    {
+      "step": "harijiPA handles card creation and status sync automatically",
+      "description": "harijiPA monitors both sides continuously, creating and updating cards and tasks as changes occur. You can also trigger one-off syncs or ask harijiPA to report on items that exist in one tool but not the other."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA sync Trello checklist items to Todoist sub-tasks?",
+      "answer": "Yes. harijiPA can map checklist items to sub-tasks when creating linked records. Changes to checklist completion status on a card propagate to the corresponding sub-tasks and vice versa."
+    },
+    {
+      "question": "What happens to attachments on cards?",
+      "answer": "harijiPA includes links to card attachments in the corresponding task description. Uploading files directly to a task and pushing them to the card as attachments is also supported for common file types."
+    },
+    {
+      "question": "Can I share a board with a client without giving them access to my personal task list?",
+      "answer": "Yes. harijiPA acts as the bridge between your private task list and the shared board. Clients only see the board you've shared with them; your personal task list remains entirely private."
+    }
+  ]
+}

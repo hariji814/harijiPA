@@ -1,0 +1,69 @@
+{
+  "slug": "notion-teams",
+  "toolA": "Notion",
+  "toolASlug": "notion",
+  "toolB": "Microsoft Teams",
+  "toolBSlug": "teams",
+  "tagline": "Share Notion content in Teams and capture meeting notes back in the knowledge base",
+  "metaTitle": "Notion Teams Integration: Page Updates and Meeting Notes",
+  "metaDescription": "Keep Microsoft Teams in step with your Notion docs. harijiPA posts Notion page updates to Teams and saves Teams meeting notes in Notion. See the setup steps.",
+  "keywords": [
+    "Notion Microsoft Teams integration",
+    "Notion Teams automation",
+    "share Notion in Microsoft Teams",
+    "capture Teams meeting notes to Notion",
+    "connect Notion and Teams",
+    "enterprise knowledge management"
+  ],
+  "intro": "Enterprise teams that rely on Microsoft Teams for communication and Notion for knowledge management constantly lose information in the gap between the two. A document published with important policy updates never reaches most of the team because they are living in chat. Meeting decisions made in a call are never written up because someone has to manually transcribe them after the fact. The knowledge base and the conversation platform operate as separate worlds, and institutional knowledge accumulates nowhere.\n\nharijiPA connects the two so information moves between them. When an important page is published, harijiPA posts a rich summary to the relevant channel. When a meeting concludes, harijiPA generates structured meeting notes and saves them directly to a page linked to the meeting's agenda. Important messages can be pinned to the knowledge base with a single reaction, and pages can be referenced in chat with automatic previews.\n\nThis integration is particularly valuable for large organizations standardized on Microsoft 365 that use the knowledge base as an internal wiki, for consulting teams that document client work in Notion but coordinate in Teams, and for any enterprise team that wants to reduce knowledge loss between its communication and documentation platforms.",
+  "useCases": [
+    {
+      "title": "Post Notion page updates to Teams channels",
+      "description": "When a page in a configured workspace or database is published or significantly updated, harijiPA sends a formatted message to the relevant channel with the page title, author, a summary of changes, and a direct link for the full document."
+    },
+    {
+      "title": "Capture Teams meeting notes automatically in Notion",
+      "description": "After a meeting ends, harijiPA generates structured meeting notes using the meeting transcript or key messages and creates a page in a designated meeting notes database, complete with attendees, date, agenda items, decisions, and action items."
+    },
+    {
+      "title": "Save important messages to the knowledge base with a reaction",
+      "description": "Team members can react to a message with a configured emoji to trigger harijiPA to save it to an 'Important Messages' database, creating an accessible knowledge record from in-the-moment conversations."
+    },
+    {
+      "title": "Daily digest of new content",
+      "description": "Each morning harijiPA posts a structured message listing all pages created or updated in the past 24 hours, organized by workspace section, so the team starts the day knowing what is new in the knowledge base without opening the workspace separately."
+    },
+    {
+      "title": "Link channel conversations to project pages",
+      "description": "harijiPA can associate a Microsoft Teams channel with a Notion project page, posting a project context card to new channel members and ensuring that major project updates are always surfaced in the discussion thread."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Notion and Microsoft Teams to harijiPA",
+      "description": "Authenticate your Notion workspace and Microsoft Teams organization through harijiPA's integration settings. harijiPA uses OAuth for both and only requests the minimum permissions needed: message send for chat and page read/write for the knowledge base."
+    },
+    {
+      "step": "Configure your information flow rules",
+      "description": "Specify which databases trigger channel notifications, which channels are linked to which sections, how meeting notes should be formatted and filed, and which reactions should trigger saves."
+    },
+    {
+      "step": "harijiPA bridges your wiki and your chat automatically",
+      "description": "harijiPA monitors both sides for configured triggers and executes information flows in real time. Your channels stay informed about page updates, and important discussions find their way into your permanent knowledge base."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Does harijiPA work with Microsoft Teams private channels?",
+      "answer": "Yes. harijiPA can be configured to post to and read from both standard and private channels, provided the harijiPA bot is added to the private channel and granted appropriate permissions. Private channel content is handled securely and never routed to unintended destinations."
+    },
+    {
+      "question": "Can harijiPA capture meeting notes without using the transcript feature?",
+      "answer": "If transcription is not available or enabled, harijiPA creates a structured meeting notes template as a page, pre-populated with attendee names, meeting title, date, and duration. A team member can then fill in key decisions and action items, and harijiPA files it in the right location."
+    },
+    {
+      "question": "Is this integration compatible with Microsoft 365 GCC or government cloud environments?",
+      "answer": "harijiPA's chat integration is designed for standard Microsoft 365 commercial environments. Government cloud (GCC) compatibility depends on the specific API endpoints available in that environment. Contact the harijiPA team for guidance on GCC deployments."
+    }
+  ]
+}

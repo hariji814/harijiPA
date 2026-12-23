@@ -1,0 +1,53 @@
+---
+title: "Quick Start"
+description: "Sign up, connect your apps, and send your first message. Five minutes, start to finish."
+icon: "rocket-launch"
+---
+
+import { Chat } from "/snippets/chat-bubbles.jsx";
+
+Sign up, connect your apps and send your first message in about five minutes.
+
+<Steps>
+  <Step title="Create your account">
+    Go to [heygaia.io](https://heygaia.io) and sign up with your email or Google account.
+  </Step>
+
+  <Step title="Connect Gmail and Calendar">
+    Open **Settings → Integrations** and connect Gmail and Google Calendar. This lets harijiPA read your inbox and manage your schedule.
+
+    More apps can wait. See [Connecting Integrations](/guides/connecting-integrations).
+  </Step>
+
+  <Step title="Send your first message">
+    Ask for something real:
+
+    <Chat
+      messages={[
+        { from: "user", text: "What's on my calendar today?" },
+        { from: "gaia", text: "Three meetings: design review at 11, 1:1 with Sam at 2, sprint planning at 4." },
+        { from: "user", text: "Remind me to follow up with Sam on Friday" },
+        { from: "gaia", text: "Done, I'll remind you on Friday." },
+      ]}
+    />
+
+    Not quite right? Keep talking, like "only this week" or "make it shorter".
+  </Step>
+
+  <Step title="Put harijiPA in your pocket">
+    Optional. Message harijiPA on [WhatsApp](https://wa.me/12038429512), add it to [Slack](/guides/slack-bot), [Discord](/guides/discord-bot), or [Telegram](/guides/telegram-bot), or install the [desktop app](/guides/desktop-app).
+  </Step>
+</Steps>
+
+## Where to go next
+
+<CardGroup cols={2}>
+  <Card title="Chatting Effectively" icon="comments" href="/guides/chatting-effectively">
+    Phrase requests so harijiPA nails them on the first try.
+  </Card>
+  <Card title="Build Your First Workflow" icon="wand-magic-sparkles" href="/guides/building-workflows">
+    Automate the things you ask for every day.
+  </Card>
+</CardGroup>
+
+Stuck? Join the [Discord community](https://discord.heygaia.io) or contact [support](https://heygaia.io/support).

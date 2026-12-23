@@ -1,0 +1,3 @@
+export const IMESSAGE_SERVER_PORT = 3204;
+
+export const RECENT_MESSAGE_IDS_MAX = 500;

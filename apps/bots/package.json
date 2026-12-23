@@ -1,0 +1,30 @@
+{
+  "name": "@gaia/bots-e2e",
+
+  "license": "MIT",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@gaia/bot-discord": "workspace:*",
+    "@gaia/bot-imessage": "workspace:*",
+    "@gaia/bot-slack": "workspace:*",
+    "@gaia/bot-telegram": "workspace:*",
+    "@gaia/bot-whatsapp": "workspace:*",
+    "@gaia/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@grammyjs/runner": "^2.0.3",
+    "@grammyjs/types": "^3.28.0",
+    "@types/ws": "^8.18.1",
+    "amqplib": "^0.10.9",
+    "discord.js": "^14.26.5",
+    "grammy": "^1.44.0",
+    "hono": "^4.13.14",
+    "spectrum-ts": "^12.7.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.7",
+    "vitest": "^5.0.5",
+    "ws": "^8.23.1"
+  }
+}

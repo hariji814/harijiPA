@@ -1,0 +1,599 @@
+"""The rules the whole context design exists to protect.
+
+Each of these was, until now, defended only by a comment — and every comment
+here documents a real incident. A comment cannot fail CI, which is why the
+regressions kept coming back. These are the same rules as executable assertions,
+and they hold across every tier.
+"""
+
+from contextlib import AbstractContextManager
+from dataclasses import replace
+from itertools import takewhile
+from unittest.mock import AsyncMock, patch
+
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
+import pytest
+from tests._harness.context_chain import (
+    FIXED_NOW,
+    ContextSeed,
+    HarnessUser,
+    bound_for,
+    effective_context,
+    message_in_slot,
+    slots_of,
+    text_of,
+)
+from tests._harness.context_sources import (
+    ContextSources,
+    fake_context_sources,
+    knowledge,
+    memory,
+)
+from tests.helpers import captured_wide_event
+
+from app.agents.context.assemble import (
+    VOLATILE_BLOCK_HEAD_CHARS,
+    VOLATILE_BLOCK_MAX_CHARS,
+    VOLATILE_BLOCK_TAIL_CHARS,
+    assemble_context,
+)
+from app.agents.context.section_context import SectionContext
+from app.agents.context.slots import (
+    DYNAMIC_CONTEXT_MARKER,
+    LEADING_SLOTS,
+    LEGACY_DYNAMIC_MARKER,
+    MEMORY_RECALL_MARKER,
+    PromptSlot,
+    is_gaia_authored_note,
+    slot_of,
+)
+from app.agents.context.text import VOLATILE_BLOCK_TRUNC_MARKER
+from app.agents.context.tiers import AgentTier
+from app.constants.llm import LLMProviderName
+from app.constants.log_tags import LogTag
+
+RICH_SOURCES = ContextSources(
+    core_memory="- Prefers short answers.",
+    memories=[memory("Ships on Fridays", mentioned="2026-02-01")],
+    gaia_knowledge=[knowledge("GAIA can run scheduled workflows.")],
+    tracked_todos="Tracked: ship the context refactor",
+    skills="## Available skills\n- inbox-triage",
+    connected_integrations=[{"id": "gmail", "name": "Gmail"}],
+    global_instructions="Reply in plain English.",
+    workflow_integrations_hint="# Connected integrations\nGmail (`gmail`)",
+)
+
+#: A checkpointed thread's worth of a prior turn, carrying an earlier copy of every
+#: slot a turn writes, plus a background report older code wrote as a system message.
+STALE_THREAD: list[AnyMessage] = [
+    SystemMessage(content="stale static"),
+    SystemMessage(content="stale dynamic", additional_kwargs={"dynamic_context": True}),
+    SystemMessage(content="stale recall", additional_kwargs={"memory_recall": True}),
+    HumanMessage(content="an earlier question"),
+    HumanMessage(content="stale clock", additional_kwargs={"time_context": True}),
+    AIMessage(content="an earlier answer"),
+    SystemMessage(content="stale bg", name="background_executor"),
+]
+
+
+@pytest.mark.unit
+class TestTheThreadIsSentAsWritten:
+    """Every call must begin with the previous one, so only the leading slots move.
+
+    The same on every provider: an earlier turn's recall, clock and reports stay
+    where that turn wrote them, and this turn's follow the earlier answer.
+    """
+
+    @pytest.mark.parametrize(
+        "provider", [LLMProviderName.OPENAI, LLMProviderName.OPENROUTER, LLMProviderName.GEMINI]
+    )
+    @pytest.mark.parametrize("tier", list(AgentTier))
+    async def test_an_earlier_turn_keeps_its_place_and_this_turn_follows_it(
+        self, tier: AgentTier, provider: LLMProviderName
+    ) -> None:
+        messages = await effective_context(
+            tier,
+            ContextSeed(
+                sources=RICH_SOURCES,
+                prior_messages=list(STALE_THREAD),
+                configurable_overrides=bound_for(provider),
+            ),
+        )
+
+        texts = [text_of(m) for m in messages]
+        earlier_turn = ["stale recall", "an earlier question", "stale clock", "an earlier answer"]
+        positions = [texts.index(text) for text in earlier_turn]
+        assert positions == sorted(positions)
+        assert texts.index("stale bg") == positions[-1] + 1
+        this_turn = [i for i, m in enumerate(messages) if slot_of(m) is PromptSlot.MEMORY_RECALL]
+        assert this_turn[-1] > texts.index("stale bg")
+
+    @pytest.mark.parametrize("tier", list(AgentTier))
+    async def test_the_leading_slots_lead_once_each_with_their_latest_copy(
+        self, tier: AgentTier
+    ) -> None:
+        messages = await effective_context(
+            tier, ContextSeed(sources=RICH_SOURCES, prior_messages=list(STALE_THREAD))
+        )
+
+        slots = slots_of(messages)
+        lead = sum(1 for _ in takewhile(lambda slot: slot in LEADING_SLOTS, slots))
+        assert slots[:lead] == [PromptSlot.STATIC, PromptSlot.DYNAMIC_STABLE]
+        assert LEADING_SLOTS.isdisjoint(slots[lead:])
+        assert not any(text_of(m).startswith("stale ") for m in messages[:lead])
+
+
+@pytest.mark.unit
+class TestStaticPromptIsUserIndependent:
+    """The static prefix is byte-identical across users, so the first user of the day warms the cache for everyone after them."""
+
+    @pytest.mark.parametrize("tier", list(AgentTier))
+    async def test_two_users_share_a_byte_identical_static_prompt(self, tier: AgentTier) -> None:
+        ada = HarnessUser(user_id="user-alpha", name="Ada", timezone="Asia/Kolkata")
+        grace = HarnessUser(user_id="user-beta", name="Grace", timezone="America/New_York")
+
+        for_ada = await effective_context(tier, ContextSeed(user=ada, sources=RICH_SOURCES))
+        for_grace = await effective_context(tier, ContextSeed(user=grace, sources=RICH_SOURCES))
+
+        assert text_of(message_in_slot(for_ada, PromptSlot.STATIC)) == text_of(
+            message_in_slot(for_grace, PromptSlot.STATIC)
+        )
+
+    @pytest.mark.parametrize("tier", list(AgentTier))
+    async def test_static_prompt_holds_no_per_user_bytes(self, tier: AgentTier) -> None:
+        # Values chosen so none can appear as a substring of ordinary prompt
+        # prose — "Ada" matches "Adaptation" and would fail for the wrong reason.
+        user = HarnessUser(
+            name="Zylphara",
+            user_id="user-qxv71",
+            email="zylphara@example.invalid",
+            timezone="Asia/Kolkata",
+        )
+        messages = await effective_context(tier, ContextSeed(user=user, sources=RICH_SOURCES))
+
+        static = text_of(message_in_slot(messages, PromptSlot.STATIC))
+        for leak in (user.name, user.user_id, user.timezone, user.email):
+            assert leak not in static, f"{leak!r} leaked into the shared static prompt"
+
+    @pytest.mark.parametrize("tier", list(AgentTier))
+    async def test_identity_is_carried_outside_the_static_prompt(self, tier: AgentTier) -> None:
+        user = HarnessUser(name="Zylphara", timezone="Asia/Kolkata")
+        messages = await effective_context(tier, ContextSeed(user=user, sources=RICH_SOURCES))
+
+        carried = " ".join(
+            text_of(m) for m in messages if m.type == "system" and m.content != messages[0].content
+        )
+        assert user.name in carried
+        assert user.timezone in carried
+
+
+@pytest.mark.unit
+class TestClockPlacement:
+    """The clock rides a HumanMessage after the turn it dates and stays there, so its tick never rewrites an earlier request."""
+
+    @pytest.mark.parametrize("tier", list(AgentTier))
+    async def test_clock_is_the_final_message_and_is_human(self, tier: AgentTier) -> None:
+        messages = await effective_context(tier, ContextSeed(sources=RICH_SOURCES))
+
+        assert messages[-1].type == "human"
+        assert slots_of(messages)[-1] is PromptSlot.TIME
+
+    @pytest.mark.parametrize("tier", list(AgentTier))
+    async def test_no_system_message_carries_a_timestamp(self, tier: AgentTier) -> None:
+        messages = await effective_context(tier, ContextSeed(sources=RICH_SOURCES))
+
+        stamp = FIXED_NOW.strftime("%H:%M")
+        for message in messages:
+            if message.type == "system":
+                assert stamp not in text_of(message), (
+                    "a minute-ticking byte in the system block resets the cache boundary "
+                    "on every call"
+                )
+
+    async def test_each_turn_keeps_its_own_clock_and_this_turn_s_is_last(self) -> None:
+        messages = await effective_context(
+            AgentTier.EXECUTOR, ContextSeed(sources=RICH_SOURCES, prior_messages=list(STALE_THREAD))
+        )
+
+        clocks = [text_of(m) for m in messages if m.additional_kwargs.get("time_context")]
+        assert clocks[0] == "stale clock"
+        assert FIXED_NOW.strftime("%H:%M") in clocks[-1]
+        assert messages[-1].additional_kwargs.get("time_context")
+
+
+@pytest.mark.unit
+class TestConversationIsNeverCollapsed:
+    async def test_conversation_history_is_preserved_in_order(self) -> None:
+        """Lifting the leading slots must never reorder the conversation."""
+        messages = await effective_context(
+            AgentTier.EXECUTOR, ContextSeed(sources=RICH_SOURCES, prior_messages=list(STALE_THREAD))
+        )
+
+        turns = [
+            text_of(m)
+            for m in messages
+            if m.type in ("human", "ai") and not is_gaia_authored_note(m)
+        ]
+        assert turns[:2] == ["an earlier question", "an earlier answer"]
+
+
+@pytest.mark.unit
+class TestLegacyMarkersStillResolve:
+    """Threads checkpointed before the marker split are still replayed."""
+
+    async def test_memory_message_only_resolves_to_the_stable_slot(self) -> None:
+        legacy = SystemMessage(content="legacy ctx", additional_kwargs={"memory_message": True})
+
+        assert slot_of(legacy) is PromptSlot.DYNAMIC_STABLE
+
+        messages = await effective_context(
+            AgentTier.EXECUTOR, ContextSeed(sources=RICH_SOURCES, prior_messages=[legacy])
+        )
+        assert legacy not in messages, "the legacy block competes for the stable slot and loses"
+
+    async def test_marker_in_model_extra_resolves(self) -> None:
+        """Asserted on the slot directly: a misresolved message would compete for the static slot and lose there too, so the array would look identical either way."""
+        legacy = SystemMessage(content="legacy ctx", memory_message=True)
+
+        assert legacy.model_extra == {"memory_message": True}, (
+            "precondition: the marker must actually be in model_extra for this "
+            "test to be exercising the fallback at all"
+        )
+        assert slot_of(legacy) is PromptSlot.DYNAMIC_STABLE
+
+        messages = await effective_context(
+            AgentTier.EXECUTOR, ContextSeed(sources=RICH_SOURCES, prior_messages=[legacy])
+        )
+        assert legacy not in messages
+
+
+@pytest.mark.unit
+class TestWorkspaceSessionNeverGuesses:
+    """thread_id is the executor_<conv> wrapper — using it as a fallback would point deliverables outside the directory the artifact watcher scans."""
+
+    @pytest.mark.parametrize("tier", [AgentTier.EXECUTOR, AgentTier.SPAWN])
+    async def test_absent_vfs_session_id_yields_no_banner(self, tier: AgentTier) -> None:
+        messages = await effective_context(
+            tier, ContextSeed(sources=RICH_SOURCES, configurable_overrides={"vfs_session_id": None})
+        )
+
+        assembled = " ".join(text_of(m) for m in messages if m.type == "system")
+        assert "Session directory:" not in assembled
+
+    @pytest.mark.parametrize("tier", [AgentTier.EXECUTOR, AgentTier.SPAWN])
+    async def test_it_never_falls_back_to_thread_id(self, tier: AgentTier) -> None:
+        messages = await effective_context(
+            tier, ContextSeed(sources=RICH_SOURCES, configurable_overrides={"vfs_session_id": None})
+        )
+
+        assembled = " ".join(text_of(m) for m in messages if m.type == "system")
+        assert f"{tier.value}-thread" not in assembled
+
+
+#: Each fallible read a comms turn performs, paired with the text only its own
+#: section renders — so a survivor can be told apart from the section that failed.
+FALLIBLE_SOURCES = [
+    ("app.memory.engine.memory_engine.get_core_context", "Prefers short answers"),
+    # Comms reads its memories from the fast lane, not the deep recall.
+    ("app.memory.fast_recall.fast_recall", "Ships on Fridays"),
+    (
+        "app.agents.context.fetchers.search_knowledge",
+        "GAIA can run scheduled workflows",
+    ),
+    (
+        "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
+        "ship the context refactor",
+    ),
+    ("app.agents.context.fetchers.get_connected_integrations_named", "Gmail"),
+]
+
+COMMS_CONTEXT = SectionContext(
+    tier=AgentTier.COMMS,
+    user_id="user-alpha",
+    user_name="Ada",
+    user_timezone="Asia/Kolkata",
+    query="what is on my plate?",
+)
+
+
+@pytest.mark.unit
+class TestOneFailingSourceCostsOnlyItsOwnSection:
+    """Sections are gathered concurrently, so one raising instead of degrading takes the whole gather down and serves an empty stable block.
+
+    build_tracked_todos_block was the one fetcher that left its service call unguarded, costing a comms turn every other piece of context on a Mongo blip.
+    """
+
+    @pytest.mark.parametrize(("target", "own_text"), FALLIBLE_SOURCES)
+    async def test_every_other_section_survives(self, target: str, own_text: str) -> None:
+        with (
+            fake_context_sources(RICH_SOURCES),
+            patch(target, AsyncMock(side_effect=RuntimeError("source down"))),
+        ):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        rendered = "\n".join(text_of(m) for m in assembled.messages())
+        survivors = [text for _, text in FALLIBLE_SOURCES if text != own_text]
+        for text in ("Ada", "Asia/Kolkata", *survivors):
+            assert text in rendered, (
+                f"{target} failing erased {text!r}, which it has nothing to do with"
+            )
+
+    @pytest.mark.parametrize(("target", "own_text"), FALLIBLE_SOURCES)
+    async def test_only_the_failing_section_is_missing(self, target: str, own_text: str) -> None:
+        """Guards the test above from passing vacuously if the patched target were not actually on the section's path."""
+        with (
+            fake_context_sources(RICH_SOURCES),
+            patch(target, AsyncMock(side_effect=RuntimeError("source down"))),
+        ):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        rendered = "\n".join(text_of(m) for m in assembled.messages())
+        assert own_text not in rendered
+
+
+@pytest.mark.unit
+class TestAnAssemblyDefectDegradesToAByteStableEmptyBlock:
+    """The whole-assembly fallback is kept deliberately so a defect in the assembler doesn't cost a user their turn.
+
+    Per-section failures are contained upstream, so this path only fires on a real defect; the fallback block must still hold the stable slot and be byte-identical every time, or a persistent failure would also invalidate the prompt cache.
+    """
+
+    @staticmethod
+    def _defective_gather() -> AbstractContextManager[AsyncMock]:
+        return patch(
+            "app.agents.context.assemble._gather_sections",
+            AsyncMock(side_effect=RuntimeError("assembler defect")),
+        )
+
+    async def test_the_turn_still_gets_a_context_and_it_is_empty(self) -> None:
+        with self._defective_gather():
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        assert text_of(assembled.stable) == ""
+        assert assembled.volatile is None
+        assert assembled.messages() == [assembled.stable]
+
+    async def test_the_empty_block_still_holds_the_stable_slot(self) -> None:
+        """Unmarked, the pruning node would leave a stale dynamic block from an earlier turn standing beside it."""
+        with self._defective_gather():
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        assert slot_of(assembled.stable) is PromptSlot.DYNAMIC_STABLE
+        assert assembled.stable.additional_kwargs[DYNAMIC_CONTEXT_MARKER] is True
+        assert assembled.stable.additional_kwargs[LEGACY_DYNAMIC_MARKER] is True
+
+    async def test_a_persistent_failure_produces_identical_bytes_every_call(self) -> None:
+        with self._defective_gather():
+            first = await assemble_context(COMMS_CONTEXT)
+            second = await assemble_context(COMMS_CONTEXT)
+
+        assert text_of(first.stable) == text_of(second.stable)
+        assert first.stable.additional_kwargs == second.stable.additional_kwargs
+
+    async def test_the_defect_reaches_the_wide_event_with_the_tier_and_user(self) -> None:
+        """An empty context looks exactly like a user with nothing stored, so this error is the only way anyone learns it happened."""
+        async with captured_wide_event() as event:
+            with self._defective_gather():
+                await assemble_context(COMMS_CONTEXT)
+
+        assert event["errors"] == [
+            {
+                "msg": f"{LogTag.AGENT} Error assembling agent context",
+                "error": "assembler defect",
+                "error_type": "RuntimeError",
+                "tier": COMMS_CONTEXT.tier.value,
+                "user_id": COMMS_CONTEXT.user_id,
+            }
+        ]
+
+
+@pytest.mark.unit
+class TestTheGatherSlotsEachSectionWhereItDeclared:
+    """The gather runs every section as one flat list and splits the results back apart by position — nothing about that is self-checking."""
+
+    async def test_stable_and_volatile_content_do_not_cross_over(self) -> None:
+        with fake_context_sources(RICH_SOURCES):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        stable = text_of(assembled.stable)
+        volatile = text_of(assembled.volatile)
+        # The memory core in FULL — documents included — now declares the
+        # volatile slot, so "Prefers short answers" belongs below, not here. See
+        # the sibling test for the measurement that moved it.
+        for declared_stable in ("Ada", "Asia/Kolkata", "Gmail"):
+            assert declared_stable in stable
+            assert declared_stable not in volatile
+        for declared_volatile in (
+            "Prefers short answers",
+            "Ships on Fridays",
+            "GAIA can run scheduled workflows",
+            "ship the context refactor",
+        ):
+            assert declared_volatile in volatile
+            assert declared_volatile not in stable
+
+    async def test_the_whole_memory_core_stays_out_of_the_leading_block(
+        self,
+    ) -> None:
+        """Measured on the real graph: consolidation runs DURING a conversation, so leaving the memory-core documents in the cached prefix evicted the conversation behind them; moving them out trades their own caching for the conversation's, paying comms 46.0% -> 59.3%, executor 64.8% -> 75.8%, total 48.4% -> 59.3%."""
+        core = (
+            "- Prefers short answers.\n\n"
+            "## Current agenda\n- Ship the merge by Friday\n\n"
+            "## Recent activity\n- Asked about the invoice at 14:02"
+        )
+        with fake_context_sources(replace(RICH_SOURCES, core_memory=core)):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        stable = text_of(assembled.stable)
+        volatile = text_of(assembled.volatile)
+        # Nothing from the memory core may sit in the cached prefix.
+        assert "Prefers short answers" not in stable
+        assert "Current agenda" not in stable
+        assert "Recent activity" not in stable
+        # All of it still reaches the model, in the turn's own recall block.
+        assert "Prefers short answers" in volatile
+        assert "Ship the merge by Friday" in volatile
+        assert "Asked about the invoice at 14:02" in volatile
+
+    async def test_an_empty_section_leaves_no_blank_gap(self) -> None:
+        """Sections that render nothing are dropped, not joined as empty strings."""
+        with fake_context_sources(ContextSources()):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        assert text_of(assembled.stable) == "User Name: Ada\nUser Timezone: Asia/Kolkata"
+
+    @staticmethod
+    async def _volatile_driven_by_todos(text: str) -> str:
+        """Drive the volatile block through the tracked-todo summary, one of the sections the cap below exists for (skills used to play this role and no longer can)."""
+        with fake_context_sources(ContextSources(tracked_todos=text)):
+            assembled = await assemble_context(replace(COMMS_CONTEXT, tier=AgentTier.EXECUTOR))
+        return text_of(assembled.volatile)
+
+    async def _section_wrapper_len(self) -> int:
+        """How many characters the section adds around its own text.
+
+        Measured rather than hardcoded, so a reworded heading changes the
+        fixture sizes with it instead of silently making the boundary tests
+        test the wrong boundary.
+        """
+        return len(await self._volatile_driven_by_todos("x")) - 1
+
+    async def test_the_volatile_block_is_bounded_however_big_its_sections_get(self) -> None:
+        """Sections are emitted whole; this is the backstop on their SUM."""
+        volatile = await self._volatile_driven_by_todos("- ship the refactor\n" * 2000)
+
+        assert len(volatile) <= VOLATILE_BLOCK_MAX_CHARS + len(VOLATILE_BLOCK_TRUNC_MARKER)
+        assert VOLATILE_BLOCK_TRUNC_MARKER in volatile
+
+    async def test_a_volatile_block_exactly_at_the_cap_is_left_whole(self) -> None:
+        """The ceiling truncates what exceeds it, not what exactly fills it."""
+        filler = "S" * (VOLATILE_BLOCK_MAX_CHARS - await self._section_wrapper_len())
+
+        volatile = await self._volatile_driven_by_todos(filler)
+
+        assert len(volatile) == VOLATILE_BLOCK_MAX_CHARS
+        assert VOLATILE_BLOCK_TRUNC_MARKER not in volatile
+
+    async def test_an_oversized_volatile_block_keeps_head_and_tail_verbatim(self) -> None:
+        """The marker's own bytes are asserted whole — a substring check would miss a marker that grew extra characters."""
+        head_filler = "H" * (VOLATILE_BLOCK_HEAD_CHARS - await self._section_wrapper_len())
+        tail = "T" * VOLATILE_BLOCK_TAIL_CHARS
+        expected_head = await self._volatile_driven_by_todos(head_filler)
+
+        volatile = await self._volatile_driven_by_todos(f"{head_filler}{'M' * 1_000}{tail}")
+
+        assert len(expected_head) == VOLATILE_BLOCK_HEAD_CHARS
+        assert volatile == f"{expected_head}{VOLATILE_BLOCK_TRUNC_MARKER}{tail}"
+
+    async def test_nothing_per_turn_to_say_means_no_volatile_message_at_all(self) -> None:
+        """An empty volatile block would still occupy its slot and cost bytes."""
+        with fake_context_sources(ContextSources()):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        assert assembled.volatile is None
+        assert assembled.messages() == [assembled.stable]
+
+
+@pytest.mark.unit
+class TestTheAssemblyIsRecordedOnTheWideEvent:
+    """A wrong dynamic_context field does not break a prompt, so nothing else would ever catch it — it just makes every later investigation quietly lie."""
+
+    async def test_it_records_what_each_slot_received(self) -> None:
+        async with captured_wide_event() as event:
+            with fake_context_sources(RICH_SOURCES):
+                assembled = await assemble_context(COMMS_CONTEXT)
+
+        assert event["dynamic_context"] == {
+            "tier": "comms",
+            # A context built with no surface records none, not a guessed "web".
+            "source": None,
+            "has_core_memory": True,
+            "has_memories": True,
+            "has_gaia_knowledge": True,
+            # Comms holds no file or shell tools, so it is given no skills.
+            "has_skills": False,
+            "has_active_todo": False,
+            "execution_mode": "interactive",
+            "stable_chars": len(text_of(assembled.stable)),
+            "memory_recall_chars": len(text_of(assembled.volatile)),
+            "has_memory_recall": True,
+        }
+
+    async def test_an_empty_assembly_is_recorded_as_empty(self) -> None:
+        async with captured_wide_event() as event:
+            with fake_context_sources(ContextSources()):
+                await assemble_context(COMMS_CONTEXT)
+
+        record = event["dynamic_context"]
+        assert record["has_core_memory"] is False
+        assert record["has_memories"] is False
+        assert record["has_gaia_knowledge"] is False
+        assert record["has_memory_recall"] is False
+        assert record["memory_recall_chars"] == 0
+        assert record["stable_chars"] > 0
+
+    async def test_the_real_channel_is_recorded_when_there_is_one(self) -> None:
+        """Web is the default for a turn with no channel, not a label stamped on every turn."""
+        async with captured_wide_event() as event:
+            with fake_context_sources(ContextSources()):
+                await assemble_context(replace(COMMS_CONTEXT, source="slack"))
+
+        assert event["dynamic_context"]["source"] == "slack"
+
+    async def test_a_background_run_bound_to_a_todo_is_recorded_as_such(self) -> None:
+        async with captured_wide_event() as event:
+            with fake_context_sources(ContextSources()):
+                await assemble_context(
+                    replace(COMMS_CONTEXT, execution_mode="background", active_todo_id="todo-7")
+                )
+
+        record = event["dynamic_context"]
+        assert record["execution_mode"] == "background"
+        assert record["has_active_todo"] is True
+
+
+@pytest.mark.unit
+class TestEachBlockDeclaresItsOwnSlot:
+    """manage_system_prompts_node resolves a message to a slot by its marker, not by where it sits, so an unmarked block's stale copy is never replaced."""
+
+    async def test_the_stable_block_declares_the_stable_slot(self) -> None:
+        with fake_context_sources(RICH_SOURCES):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        assert slot_of(assembled.stable) is PromptSlot.DYNAMIC_STABLE
+        assert assembled.stable.additional_kwargs[DYNAMIC_CONTEXT_MARKER] is True
+
+    async def test_the_stable_block_also_answers_to_the_pre_split_marker(self) -> None:
+        """Threads checkpointed before the stable/volatile split carry only the legacy key."""
+        with fake_context_sources(RICH_SOURCES):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        assert assembled.stable.additional_kwargs[LEGACY_DYNAMIC_MARKER] is True
+
+    async def test_the_volatile_block_declares_the_recall_slot(self) -> None:
+        with fake_context_sources(RICH_SOURCES):
+            assembled = await assemble_context(COMMS_CONTEXT)
+
+        assert assembled.volatile is not None
+        assert slot_of(assembled.volatile) is PromptSlot.MEMORY_RECALL
+        assert assembled.volatile.additional_kwargs[MEMORY_RECALL_MARKER] is True
+
+
+@pytest.mark.unit
+class TestAWorkerTierRecordsItsOwnSections:
+    """Comms is given no skills section, so the skills field can only be proven true on a tier that has one."""
+
+    async def test_the_executor_records_the_skills_it_was_given(self) -> None:
+        async with captured_wide_event() as event:
+            with fake_context_sources(RICH_SOURCES):
+                await assemble_context(replace(COMMS_CONTEXT, tier=AgentTier.EXECUTOR))
+
+        assert event["dynamic_context"]["tier"] == "executor"
+        assert event["dynamic_context"]["has_skills"] is True
+
+    async def test_comms_is_recorded_as_having_no_skills(self) -> None:
+        async with captured_wide_event() as event:
+            with fake_context_sources(RICH_SOURCES):
+                await assemble_context(COMMS_CONTEXT)
+
+        assert event["dynamic_context"]["has_skills"] is False

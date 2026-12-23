@@ -1,0 +1,69 @@
+{
+  "slug": "notion-google-calendar",
+  "toolA": "Notion",
+  "toolASlug": "notion",
+  "toolB": "Google Calendar",
+  "toolBSlug": "google-calendar",
+  "tagline": "Sync Notion project dates and deadlines with Google Calendar automatically",
+  "metaTitle": "Notion Google Calendar Integration: Sync Project Dates",
+  "metaDescription": "Put Notion project dates and task time blocks on Google Calendar with start and end ranges intact. harijiPA links meeting notes to events. See the setup steps.",
+  "keywords": [
+    "Notion Google Calendar integration",
+    "Notion calendar sync",
+    "sync Notion to Google Calendar",
+    "Notion deadlines calendar",
+    "project planning calendar automation",
+    "Notion calendar workflow"
+  ],
+  "intro": "Notion is where projects, tasks, and content plans live — complete with due dates and scheduling properties. But those dates stay locked inside, invisible to your calendar and disconnected from how you actually manage your time. harijiPA bridges this gap so the timelines you set there automatically appear on your Google Calendar.\n\nProject milestones in your database become Google Calendar events. Content publication dates become deadline reminders. Meeting notes in Notion connect to the calendar events that generated them. Planning and scheduling become one unified workflow.\n\nThis integration is especially valuable for content creators, project managers, and product teams who plan extensively in their workspace but need their schedules visible in calendar form.",
+  "useCases": [
+    {
+      "title": "Sync Notion project dates to Google Calendar",
+      "description": "Dates in your project database automatically create calendar events so project milestones, launch dates, and deadlines appear on your calendar without manual entry."
+    },
+    {
+      "title": "Content calendar integration",
+      "description": "Content calendar entries with publication dates sync to the calendar, giving your team a unified view of the content schedule alongside other meetings and commitments."
+    },
+    {
+      "title": "Calendar time blocks for Notion tasks",
+      "description": "harijiPA creates calendar focus blocks for tasks with due dates, ensuring you have dedicated calendar time to complete what your task list requires."
+    },
+    {
+      "title": "Meeting notes linked to calendar events",
+      "description": "harijiPA connects meeting notes pages to their corresponding calendar events bidirectionally, so clicking a calendar event links directly to the notes page."
+    },
+    {
+      "title": "Deadline reminders from database items",
+      "description": "As deadlines approach for items in your database, harijiPA creates calendar reminders so critical dates surface where you check your schedule."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Notion and Google Calendar to harijiPA",
+      "description": "Authorize harijiPA with your Notion workspace (selecting specific databases) and Google Calendar account. Configure which date properties should sync to the calendar."
+    },
+    {
+      "step": "Map databases to calendar rules",
+      "description": "Tell harijiPA which databases contain schedulable dates, what event titles to use, and which calendar to add events to. Different databases can map to different calendars."
+    },
+    {
+      "step": "Plan once, see everything on your calendar",
+      "description": "harijiPA monitors database changes and keeps the calendar updated. Add or change dates and calendar events update automatically within minutes."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA sync bidirectionally — calendar events back into Notion?",
+      "answer": "Yes. harijiPA can create database entries from calendar events you add, so new meetings appear in your project database automatically with calendar event details as properties."
+    },
+    {
+      "question": "Does harijiPA handle date ranges (start and end dates) in calendar events?",
+      "answer": "Yes. Date properties with start and end dates create multi-day calendar events with the correct duration. Single date properties create all-day events or events with a default duration you configure."
+    },
+    {
+      "question": "Can multiple databases sync to the same calendar?",
+      "answer": "Yes. You can sync multiple databases to a single calendar, or map each database to a separate calendar. Having separate calendars per project type is useful for toggling visibility."
+    }
+  ]
+}

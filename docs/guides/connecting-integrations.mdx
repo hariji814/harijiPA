@@ -1,0 +1,64 @@
+---
+title: "Connecting Integrations"
+description: "Link your apps so harijiPA can read context and take action for you"
+icon: "plug"
+---
+
+import { Chat } from "/snippets/chat-bubbles.jsx";
+
+Connect an app once, and harijiPA can read from it and act in it from chat.
+
+## Connect an app
+
+<Steps>
+  <Step title="Open Integrations">
+    Go to **Settings > Integrations**. You can also expand **Integrations** in the chat sidebar.
+  </Step>
+  <Step title="Click Connect">
+    Find the app and click **Connect**. Most apps open their authorization page in your browser.
+  </Step>
+  <Step title="Authorize">
+    Review the permissions and click **Allow**. You land back in harijiPA.
+  </Step>
+</Steps>
+
+A green dot on the card means it's connected.
+
+<Frame>
+  <img className="rounded-lg" src="/images/guides/integrations/integrations-page.png" alt="Integrations page showing available apps" />
+</Frame>
+
+## Use it
+
+No extra setup. Just ask.
+
+<Chat
+  messages={[
+    { from: "user", text: "Find all unread emails from this week about the Q3 report" },
+    { from: "gaia", text: "Found 4 unread emails about the Q3 report from this week." },
+  ]}
+/>
+
+See the [Integrations overview](/integrations) for what's available.
+
+## Just ask harijiPA
+
+You don't have to open the Integrations page. Tell harijiPA the app you want, for example "connect Splitwise". harijiPA checks its built-in integrations first, then Composio's app catalog, so this works for apps that aren't listed in the built-in set. If Composio can connect the app with its own sign-in, harijiPA adds it to your account only and shows a **Connect** button in the chat. Click it and sign in to the app to finish.
+
+Some apps need credentials that only an instance admin can provide. In that case harijiPA tells you so instead of adding the app. There is also a limit on how many apps you can add this way.
+
+To disconnect by chat, ask harijiPA to disconnect the app by name. harijiPA always asks you to confirm first and removes the app only after you approve.
+
+## Disconnect or reconnect
+
+Open the integration and click **Disconnect**. harijiPA loses access immediately.
+
+If a connection errors, disconnect and connect again. This fixes most expired-token problems.
+
+## Need a tool that isn't listed?
+
+Browse the [community marketplace](https://heygaia.io/marketplace) first. To connect your own, see [Adding MCP Integrations](/guides/adding-mcp-integrations).
+
+## Related resources
+
+- [Key term: API Integration](https://heygaia.io/learn/api-integration)

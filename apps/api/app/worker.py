@@ -1,0 +1,389 @@
+from typing import cast
+
+from arq import cron
+from arq.typing import WorkerCoroutine, WorkerSettingsBase
+import arq.worker
+from arq.worker import Worker, func
+
+from app.constants.delivery_alerts import (
+    RECORD_DELIVERY_FAILURE_TASK,
+    REFRESH_DELIVERY_INCIDENT_TASK,
+)
+from app.constants.email import SIGNUP_EMAIL_TASK
+from app.constants.notifications import (
+    DEFERRED_CHAT_MESSAGE_TASK,
+)
+from app.constants.onboarding import INTELLIGENCE_TASK
+from app.constants.payments import PAID_PERSON_SYNC_TASK, SUBSCRIPTION_WORKFLOW_SYNC_TASK
+from app.constants.platform_links import DAY_ZERO_HELLO_TASK
+from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
+from app.constants.todos import (
+    EXECUTE_TRACKED_TODO_TASK,
+    EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
+    PROVISION_INBOX_DESK_TASK,
+    TODO_RUN_FINISH_MAX_TRIES,
+    TODO_RUN_FINISH_TASK,
+)
+from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
+from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
+from app.workers.config.worker_settings import WorkerFunction, WorkerSettings
+from app.workers.task_envelope import arq_task
+from app.workers.tasks import (
+    backfill_active_users,
+    backfill_user_memories,
+    check_inactive_users,
+    cleanup_expired_reminders,
+    cleanup_stuck_personalization,
+    deliver_signup_emails,
+    execute_workflow_by_id,
+    fill_missing_vectors,
+    generate_workflow_steps,
+    process_gmail_emails_to_memory,
+    process_onboarding_intelligence_task,
+    process_reminder,
+    process_workflow_generation_task,
+    promote_usage_badges,
+    prune_checkpoint_versions,
+    prune_inactive_sessions,
+    refresh_lab_sandboxes,
+    regenerate_workflow_steps,
+    run_nurture_sequence_task,
+    sweep_abandoned_imessage_registrations,
+    sweep_expired_memories,
+    sweep_idle_sandboxes,
+    sweep_undelivered_signup_emails,
+)
+from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
+from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
+from app.workers.tasks.conversation_sweep_tasks import (
+    conversation_sweep_cron,
+    sweep_step_conversations,
+)
+from app.workers.tasks.day_zero_hello_tasks import send_day_zero_hello
+from app.workers.tasks.delivery_alert_tasks import (
+    record_delivery_failure,
+    refresh_delivery_incident_task,
+)
+from app.workers.tasks.device_tasks import warm_device_servers
+from app.workers.tasks.executor_tasks import continue_executor_run
+from app.workers.tasks.inbox_desk_tasks import (
+    provision_inbox_desk_task,
+)
+from app.workers.tasks.maintenance_sweep_tasks import maintenance_sweep_tracked_todos
+from app.workers.tasks.paid_person_tasks import sync_paid_person_properties_task
+from app.workers.tasks.proactive_delivery_tasks import (
+    deliver_deferred_chat_message,
+)
+from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
+from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
+from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
+from app.workers.tasks.tracked_todo_tasks import (
+    continue_tracked_todo,
+    execute_tracked_todo,
+    finish_tracked_todo_run,
+    resume_tracked_todo,
+    safety_net_check_orphaned_todos,
+)
+from app.workers.tasks.trigger_dispatch_tasks import dispatch_todo_subscriptions
+from app.workers.tasks.trigger_expiry_tasks import (
+    expire_trigger_subscription,
+    safety_net_expire_trigger_subscriptions,
+)
+from app.workers.tasks.user_tasks import reactivate_user_task
+from app.workers.tasks.wait_tasks import resume_waiter
+from app.workers.tasks.workflow_tasks import continue_workflow_fire
+
+# Wraps every task in the standard envelope (wide event + Prometheus histogram)
+# so arq-worker.json shows real p50/p95/p99 latency and each run emits one
+# correlated worker_task event; cron jobs reuse these same wrapped functions.
+_process_reminder = arq_task(process_reminder)
+_cleanup_expired_reminders = arq_task(cleanup_expired_reminders)
+_sweep_step_conversations = arq_task(sweep_step_conversations)
+_check_inactive_users = arq_task(check_inactive_users)
+# Named from the constant mark_user_seen enqueues by, so the two cannot drift.
+_reactivate_user = func(
+    arq_task(reactivate_user_task), name=REACTIVATE_USER_TASK, max_tries=REACTIVATE_USER_MAX_TRIES
+)
+_process_workflow_generation_task = arq_task(process_workflow_generation_task)
+_execute_workflow_by_id = arq_task(execute_workflow_by_id)
+_regenerate_workflow_steps = arq_task(regenerate_workflow_steps)
+_generate_workflow_steps = arq_task(generate_workflow_steps)
+_process_gmail_emails_to_memory = arq_task(process_gmail_emails_to_memory)
+# The job id is per user and doubles as the "one run at a time" claim
+# (`intelligence_job.personalization_job_id`); a kept result would make ARQ
+# refuse the next enqueue for an hour after a failed run, so keep none.
+_process_onboarding_intelligence_task = func(
+    arq_task(process_onboarding_intelligence_task),
+    name=INTELLIGENCE_TASK,
+    keep_result=0,
+)
+_cleanup_stuck_personalization = arq_task(cleanup_stuck_personalization)
+_backfill_active_users = arq_task(backfill_active_users)
+_backfill_user_memories = arq_task(backfill_user_memories)
+_sweep_idle_sandboxes = arq_task(sweep_idle_sandboxes)
+_refresh_lab_sandboxes = arq_task(refresh_lab_sandboxes)
+_prune_inactive_sessions = arq_task(prune_inactive_sessions)
+_prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
+# Named from the constant its per-occurrence job ids are built from.
+_execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKED_TODO_TASK)
+_provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
+# Named from the constant the connect path enqueues by.
+_learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
+_forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
+_resume_waiter = func(
+    arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
+)
+_resume_tracked_todo = arq_task(resume_tracked_todo)
+_continue_executor_run = arq_task(continue_executor_run)
+_continue_tracked_todo = arq_task(continue_tracked_todo)
+_continue_workflow_fire = arq_task(continue_workflow_fire)
+_dispatch_todo_subscriptions = arq_task(dispatch_todo_subscriptions)
+# keep_result=0: the per-subscription job id means a kept result blocks the safety net's re-arm.
+_expire_trigger_subscription = func(
+    arq_task(expire_trigger_subscription), name=EXPIRE_TRIGGER_SUBSCRIPTION_TASK, keep_result=0
+)
+_safety_net_expire_trigger_subscriptions = arq_task(safety_net_expire_trigger_subscriptions)
+_safety_net_check_orphaned_todos = arq_task(safety_net_check_orphaned_todos)
+_maintenance_sweep_tracked_todos = arq_task(maintenance_sweep_tracked_todos)
+_rescan_pending_scheduled_tasks = arq_task(rescan_pending_scheduled_tasks)
+_run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
+_promote_usage_badges = arq_task(promote_usage_badges)
+_sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
+_sweep_expired_memories = arq_task(sweep_expired_memories)
+_fill_missing_vectors = arq_task(fill_missing_vectors)
+_sweep_expired_briefings = arq_task(sweep_expired_briefings)
+_drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
+# Named from the constant platform linking enqueues it by, so the two cannot drift.
+_send_day_zero_hello = func(arq_task(send_day_zero_hello), name=DAY_ZERO_HELLO_TASK)
+# keep_result=0: the per-user job id means a kept result blocks re-enqueue for
+# an hour, including the hourly recovery sweep's retry of an ESP-rejected
+# delivery. Re-runs are made harmless by delivery stamps, not by the result.
+_deliver_signup_emails = func(
+    arq_task(deliver_signup_emails),
+    name=SIGNUP_EMAIL_TASK,
+    keep_result=0,
+)
+_sweep_undelivered_signup_emails = arq_task(sweep_undelivered_signup_emails)
+_warm_device_servers = arq_task(warm_device_servers)
+# Named from the constant delivery enqueues by; finish_tracked_todo_run bounds its own tries.
+_finish_tracked_todo_run = func(
+    arq_task(finish_tracked_todo_run),
+    name=TODO_RUN_FINISH_TASK,
+    max_tries=TODO_RUN_FINISH_MAX_TRIES,
+)
+# Named from the constant post_to_platform_chat schedules quiet-hours deliveries by.
+_deliver_deferred_chat_message = func(
+    arq_task(deliver_deferred_chat_message), name=DEFERRED_CHAT_MESSAGE_TASK
+)
+# Named from the constant the webhook enqueues by, so the two cannot drift.
+_sync_workflows_for_subscription_state = func(
+    arq_task(sync_workflows_for_subscription_state),
+    name=SUBSCRIPTION_WORKFLOW_SYNC_TASK,
+)
+_sync_paid_person_properties = func(
+    arq_task(sync_paid_person_properties_task),
+    name=PAID_PERSON_SYNC_TASK,
+)
+# Named from the constants their producers enqueue by.
+_record_delivery_failure = func(
+    arq_task(record_delivery_failure), name=RECORD_DELIVERY_FAILURE_TASK
+)
+_refresh_delivery_incident = func(
+    arq_task(refresh_delivery_incident_task), name=REFRESH_DELIVERY_INCIDENT_TASK
+)
+
+__all__ = ["TASK_FUNCTIONS", "build_main_worker"]
+
+# Every job on the default queue. Brief fires and scout refreshes have their
+# own queue workers (app.workers.queue_workers), started beside this one by the API lifespan.
+TASK_FUNCTIONS: list[WorkerFunction] = [
+    _sweep_step_conversations,
+    _process_reminder,
+    _cleanup_expired_reminders,
+    _check_inactive_users,
+    _reactivate_user,
+    _run_nurture_sequence_task,
+    _process_workflow_generation_task,
+    _execute_workflow_by_id,
+    _regenerate_workflow_steps,
+    _generate_workflow_steps,
+    _process_gmail_emails_to_memory,
+    _process_onboarding_intelligence_task,
+    _cleanup_stuck_personalization,
+    _sweep_idle_sandboxes,
+    _refresh_lab_sandboxes,
+    _prune_inactive_sessions,
+    _prune_checkpoint_versions,
+    _execute_tracked_todo,
+    _resume_tracked_todo,
+    _continue_executor_run,
+    _continue_tracked_todo,
+    _continue_workflow_fire,
+    _finish_tracked_todo_run,
+    _deliver_deferred_chat_message,
+    _dispatch_todo_subscriptions,
+    _expire_trigger_subscription,
+    _backfill_active_users,
+    _backfill_user_memories,
+    _send_day_zero_hello,
+    _promote_usage_badges,
+    _sweep_abandoned_imessage_registrations,
+    _sweep_expired_memories,
+    _fill_missing_vectors,
+    _sweep_expired_briefings,
+    _drop_expired_tool_outputs,
+    _deliver_signup_emails,
+    _sweep_undelivered_signup_emails,
+    _warm_device_servers,
+    _sync_workflows_for_subscription_state,
+    _sync_paid_person_properties,
+    _provision_inbox_desk,
+    _learn_scout,
+    _forget_scout,
+    _resume_waiter,
+    _record_delivery_failure,
+    _refresh_delivery_incident,
+]
+WorkerSettings.functions = TASK_FUNCTIONS
+
+WorkerSettings.cron_jobs = [
+    # Every minute: a reply whose turn died mid-stream reads as failed, not in progress forever.
+    # Every 15s: a step-run conversation a dead process left is answered, and its lost work reported.
+    conversation_sweep_cron(),
+    cron(
+        _cleanup_expired_reminders,
+        hour=0,  # At midnight
+        minute=0,
+        second=0,
+    ),
+    cron(
+        _check_inactive_users,
+        hour=9,  # At 9 AM
+        minute=0,
+        second=0,
+    ),
+    # Hourly so every user is evaluated at 9am in their own timezone; the
+    # engine itself filters to users whose local hour matches.
+    cron(
+        _run_nurture_sequence_task,
+        minute=10,
+        second=0,
+    ),
+    cron(
+        _cleanup_stuck_personalization,
+        minute={0, 30},  # Every 30 minutes
+        second=0,
+    ),
+    cron(
+        cast(WorkerCoroutine, _sweep_idle_sandboxes),
+        minute=0,  # Hourly
+        second=0,
+    ),
+    # Keep-warm for AGENT_LAB users: saves the agents' home and renews the
+    # sandbox before E2B's lifetime cap ends it (see SANDBOX_LAB_RENEW_WHEN_SECONDS_LEFT).
+    cron(
+        cast(WorkerCoroutine, _refresh_lab_sandboxes),
+        minute={0, 10, 20, 30, 40, 50},
+        second=0,
+    ),
+    # Hourly, off the top of the hour so it does not pile onto the other sweeps.
+    # A registration abandoned mid-connect holds a shared-pool seat until this runs.
+    cron(
+        cast(WorkerCoroutine, _sweep_abandoned_imessage_registrations),
+        minute=20,
+        second=0,
+    ),
+    cron(
+        cast(WorkerCoroutine, _prune_inactive_sessions),
+        hour=3,  # Daily at 03:00 UTC
+        minute=0,
+        second=0,
+    ),
+    cron(
+        cast(WorkerCoroutine, _prune_checkpoint_versions),
+        hour=4,  # Daily at 04:30 UTC (low traffic, after session prune)
+        minute=30,
+        second=0,
+    ),
+    cron(cast(WorkerCoroutine, _safety_net_check_orphaned_todos), minute={0, 30}, second=0),
+    # Recovery safety net: end subscriptions whose expiry job was lost or failed.
+    cron(
+        cast(WorkerCoroutine, _safety_net_expire_trigger_subscriptions),
+        minute={10, 40},
+        second=0,
+    ),
+    cron(
+        cast(WorkerCoroutine, _maintenance_sweep_tracked_todos),
+        hour={0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22},
+        minute=15,
+        second=0,
+    ),
+    # Recovery safety net: re-enqueue due scheduled tasks whose ARQ job was lost
+    # (Redis eviction/flush). Idempotent via the deterministic _job_id.
+    cron(cast(WorkerCoroutine, _rescan_pending_scheduled_tasks), minute={0, 30}, second=0),
+    # Seed long-term memory for active pre-launch users (capped per run; the
+    # marker makes it resume and pick up returning users).
+    cron(
+        _backfill_active_users,
+        hour=4,  # Daily at 04:00 UTC (low traffic)
+        minute=0,
+        second=0,
+    ),
+    # First-time badge-tier promotions (monotonic + idempotent, so a missed or
+    # doubled run is harmless). After the day's rollups have settled.
+    cron(
+        cast(WorkerCoroutine, _promote_usage_badges),
+        hour=5,  # Daily at 05:00 UTC
+        minute=0,
+        second=0,
+    ),
+    # Finish the signup deliveries of anyone whose enqueue was lost (a Redis
+    # hiccup during signup) or whose job failed. Hourly, off the other sweeps'
+    # minutes; idempotent via the per-user job id and the delivery stamps.
+    cron(
+        cast(WorkerCoroutine, _sweep_undelivered_signup_emails),
+        minute=40,
+        second=0,
+    ),
+    # Retire memories whose forget_after has passed. Without this, expiry is
+    # only a read-time filter: an expired fact stays in the folder tree, the
+    # plan cap count, the workspace projection and the rendered agenda.
+    cron(
+        cast(WorkerCoroutine, _sweep_expired_memories),
+        hour=2,  # Daily at 02:00 UTC, before the session/checkpoint prunes
+        minute=0,
+        second=0,
+    ),
+    # Vectors the pgvector write path missed (a failed embed, rows the previous release wrote
+    # during a deploy). Hourly, off the other sweeps' minutes; idempotent.
+    cron(
+        cast(WorkerCoroutine, _fill_missing_vectors),
+        minute=50,
+        second=0,
+    ),
+    # Briefs past their year of retention, each with its edition image (a TTL index
+    # would strand the image). Daily, off the other 02:00 sweep's minute.
+    cron(
+        cast(WorkerCoroutine, _sweep_expired_briefings),
+        hour=2,
+        minute=45,
+        second=0,
+    ),
+    # Tool outputs and thinking on cards past their 30 days, the cards kept. Daily, between
+    # the 03:00 session prune and the 04:00 backfill.
+    cron(
+        cast(WorkerCoroutine, _drop_expired_tool_outputs),
+        hour=3,
+        minute=30,
+        second=0,
+    ),
+]
+
+
+def build_main_worker() -> Worker:
+    """Build the arq Worker for the shared queue and every cron; signals stay with uvicorn."""
+    # Looked up at call time: init_sentry swaps arq.worker.create_worker for its ArqIntegration.
+    # arq reads the settings class attribute by attribute; its Protocol also names the
+    # on_startup/on_shutdown hooks this process has no use for.
+    settings_cls = cast("type[WorkerSettingsBase]", WorkerSettings)
+    return arq.worker.create_worker(settings_cls, handle_signals=False)

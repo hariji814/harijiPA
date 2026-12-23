@@ -1,0 +1,160 @@
+---
+title: "Bots Releases"
+description: "Release history for harijiPA's Discord, Slack, Telegram, and WhatsApp bots."
+icon: "robot"
+---
+
+<Update label="Dec 5, 2026" description="API, Web, Desktop, Bots, CLI">
+
+## [Bots v2.0.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v2.0.0)
+
+### Features
+- **Interactive Cards in Bot Chats**: Tool cards you can act on now show inside your bot conversations.
+- **Briefs in Your Chat App**: Daily and weekly briefs arrive in the chat app you choose.
+
+### Bug Fixes
+- **Photos Arrive as Photos**: Images reach Telegram and WhatsApp the way a person would send them, and a brief's image no longer arrives as a stray download.
+- **Reactions After a Restart**: A reaction the bot hadn't placed yet is placed once after a restart.
+- **Long Replies**: A long one-line code block no longer loops in the live preview, and large replies stream without slowing down.
+- **Unlinked Accounts**: Unlinking a platform account ends its bot sessions.
+
+</Update>
+
+<Update label="Oct 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [Bots v1.8.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.8.0)
+
+### Features
+- **Native Reactions**: On Telegram, WhatsApp, Discord, Slack and iMessage, harijiPA's reaction attaches to your message instead of arriving as a separate emoji.
+- **One-Tap Linking**: Linking a bot is one tap from onboarding, and harijiPA replies to your first message right away.
+- **Browser Tasks From Chat Apps**: Ask for a browser task from a bot and open a live view link, with Done and Stop, when the site needs you.
+- **WhatsApp After 24 Hours**: Messages harijiPA sends you after a quiet day now arrive as an approved template instead of being dropped.
+
+### Bug Fixes
+- **Approvals You Can Answer**: The approval prompt asks you to reply YES or NO, since chat apps have no approval button.
+- **Stuck Chats**: A conversation holding one very long reply works again.
+
+</Update>
+
+<Update label="Sep 13, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [Bots v1.7.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.7.0)
+
+### Features
+- **Reminders in the Right Chat**: A reminder or tracked todo set from a bot is delivered back into that bot chat.
+
+### Bug Fixes
+- **One DM, One Conversation**: Your DM with harijiPA is one conversation on every platform, so a reply to a briefing has its context and `/new` resets cleanly.
+
+</Update>
+
+<Update label="Aug 26, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [Bots v1.6.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.6.0)
+
+### Features
+- **iMessage**: harijiPA is now available on iMessage for Pro users, joining Discord, Slack, Telegram, and WhatsApp.
+
+### Bug Fixes
+- **Whole Replies, Every Time**: Long answers are no longer truncated or split into lost bubbles — every platform now uses one message splitter.
+- **Long Turns Stay Connected**: The bot connection survives a slow turn behind a proxy instead of dropping the reply.
+- **Usage Counts Everywhere**: Messages sent through a bot now count against your plan the same way web chat does, and hitting the limit hands you a working upgrade link instead of telling you to go find the web app.
+- **Fewer Dropped Turns**: Fixed an authentication mismatch that made almost every bot message retry before it went through.
+
+### Infrastructure
+- **Every Bot Ships Like a Real Service**: All the bots, iMessage included, now release under exact version tags a deploy can pin to.
+- **A Dead Bot Gets Noticed**: The iMessage bot is health-checked like the others, so if it goes down we hear about it before you do.
+
+</Update>
+
+<Update label="Jun 30, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+## [Bots v1.5.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.5.0)
+
+### Bug Fixes
+- **Cross-Platform Overhaul**: An end-to-end pass across Discord, Slack, Telegram, and WhatsApp improved markdown rendering, streaming, media handling, and account-linking. Notably, Discord DMs are no longer silently dropped after the bot restarts.
+
+</Update>
+
+<Update label="Jun 21, 2026" description="API, Web, Desktop, Mobile, Bots">
+
+## [Bots v1.4.1](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.4.1)
+
+### Bug Fixes
+
+- **WhatsApp Delivery**: Falls back to a template message whenever a free-form send fails, so replies still get through.
+
+</Update>
+
+<Update label="Jun 13, 2026" description="API, Web, Mobile, Bots, CLI">
+
+## [Bots v1.4.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.4.0)
+
+### Features
+- **Media and Voice on WhatsApp and Telegram**: Send and receive images and voice messages directly in your bot conversations.
+- **Agent-Generated Files**: Files harijiPA creates during a task are now delivered straight into your bot chat.
+- **Proactive Bot Messages**: Background tasks and notifications can reach you on your connected bot platforms.
+
+### Bug Fixes
+- **WhatsApp Polish**: A more reliable typing indicator and welcome message.
+- **Long Messages**: Long replies are split cleanly across multiple message bubbles.
+
+</Update>
+
+<Update label="Apr 5, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [Bots v1.3.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.3.0)
+
+### Features
+- **WhatsApp Bot**: harijiPA is now available on WhatsApp in addition to [Discord](/bots/discord), [Slack](/bots/slack), and [Telegram](/bots/telegram).
+
+</Update>
+
+<Update label="Feb 27, 2026" description="API, Web, Desktop, Mobile, Bots, CLI">
+
+## [Bots v1.2.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.2.0)
+
+### Improvements
+- **Docker Image Optimization**: Slimmed down bot container images with pruned dependencies and improved layer caching
+- **Dockerfile Permissions Fix**: Corrected file ownership and permissions for better runtime access
+
+</Update>
+
+<Update label="Feb 23, 2026" description="API, Web, Bots, CLI">
+
+## [Bots v1.1.0](https://github.com/theexperiencecompany/gaia/releases/tag/bots-v1.1.0)
+
+### Features
+- **Discord Bot**: Full-featured Discord bot with slash commands, DM support, context menu commands, rotating presence status, and a welcome message for new DM conversations
+- **Slack Bot**: Slack integration with threaded conversations, streaming responses, and workspace-level authentication
+- **Telegram Bot**: Telegram bot with serialized message updates, Markdown parsing, and streaming message break handling
+- **Streaming Responses**: Real-time streamed replies across all three platforms with dynamic message editing and new-message-break logic for long responses
+- **Platform Linking**: Secure account linking from any bot to a harijiPA account using one-time link tokens and SSO
+- **Help and Settings Commands**: `/help` and `/settings` slash commands displaying available actions and current configuration per platform
+- **Stop and Unlink Commands**: `/stop` to end the current conversation and `/unlink` to disconnect a bot account from harijiPA
+- **New Command**: `/new` command to start a fresh conversation without carrying prior context
+- **Centralized Bot Configuration**: Unified configuration with Infisical secret injection across all three bots
+- **Nx and CI Integration**: All bots integrated into the Nx workspace, CI pipeline, and release system with per-bot Docker builds
+- **E2E Test Package**: Dedicated end-to-end test package for cross-bot integration testing
+
+### Bug Fixes
+- **Public Context Restriction**: Bots now restrict context to public information only, stripping mentions and enforcing rate limit feedback
+- **Security and Deployment Audit**: Comprehensive fixes for deployment scripts, authentication flows, and functional regressions across all three bots
+- **Discord Timeout Fix**: Resolved timeout issues in Discord bot responses by deferring long-running interactions
+- **Streaming Thinking Removal**: Removed visible "thinking..." indicator from Discord streaming responses
+- **Docker Image Tags**: Fixed missing image tags and corrected Docker build commands for all three bot images
+
+</Update>
+
+<Update label="Feb 20, 2026" description="Bots, CLI">
+
+## [Bots v1.0.0](https://github.com/theexperiencecompany/gaia/compare/bots-v1.0.0...bots-v1.1.0)
+
+### Infrastructure
+- **Shared Adapter Pattern**: `BaseBotAdapter` in `@gaia/shared` establishing the unified command dispatch system, harijiPA API client, and platform-agnostic `RichMessageTarget` interface used by all three bots
+- **Bot API Key Authentication**: Dedicated middleware for authenticating bot-to-API requests independently from user session auth
+- **Nx Monorepo Integration**: All three bot packages integrated into the Nx workspace with build, lint, type-check, and release targets
+- **Docker Support**: Dockerfiles for each bot for containerized deployment alongside the rest of the harijiPA stack
+- **E2E Test Package**: Dedicated `bots-e2e` test package with Vitest infrastructure for cross-bot integration testing
+
+</Update>

@@ -1,0 +1,163 @@
+"use client";
+
+import React, { lazy, type ReactNode, Suspense, useCallback } from "react";
+import {
+  MessageScrollerProvider,
+  useMessageScroller,
+} from "@/components/ui/message-scroller";
+import Composer from "@/features/chat/components/composer/Composer";
+import { PaywallNotice } from "@/features/chat/components/composer/PaywallNotice";
+
+import { FileDropModal } from "@/features/chat/components/files/FileDropModal";
+import { FounderLetter } from "@/features/chat/components/interface/founder-letter/FounderLetter";
+import { useActiveConversation } from "@/features/chat/components/interface/hooks/useActiveConversation";
+import { useChatLayout } from "@/features/chat/components/interface/hooks/useChatLayout";
+import { useVoiceModeControls } from "@/features/chat/components/interface/hooks/useVoiceModeControls";
+import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/useWorkflowAutoSend";
+import { ChatWithMessages } from "@/features/chat/components/interface/layouts/ChatWithMessages";
+import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewChatLayout";
+import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
+import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
+import { useConversationSync } from "@/features/chat/hooks/useConversationSync";
+import { useOpenConversation } from "@/features/chat/live/useLiveChat";
+import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { useDragAndDrop } from "@/hooks/ui/useDragAndDrop";
+import { toast } from "@/lib/toast";
+import { useChatStore } from "@/stores/chatStore";
+
+// LiveKit (~125 KB gzip) loads only when the user starts voice mode.
+const VoiceSession = lazy(() =>
+  import("@/features/chat/components/voice-agent/VoiceSession").then(
+    (module) => ({ default: module.VoiceSession }),
+  ),
+);
+
+const MainChat = React.memo(function MainChat() {
+  // Mounting useIntegrations refreshes the personalized catalog (staleTime: 0)
+  // so the composer's tool lock state is current when a chat opens.
+  useIntegrations();
+  useWorkflowAutoSend();
+
+  const {
+    hasMessages,
+    chatRef,
+    dummySectionRef,
+    inputRef,
+    fileUploadRef,
+    convoIdParam,
+  } = useChatLayout();
+
+  useConversationSync(convoIdParam || null);
+  useActiveConversation(convoIdParam);
+  // The store's id, not the route's: a new chat's minted id never reaches useParams.
+  const activeConversationId = useChatStore(
+    (state) => state.activeConversationId,
+  );
+  useOpenConversation(activeConversationId);
+
+  // Imperative scroll control from the message scroller — used by the
+  // composer to snap to the live edge on send. Instant, not smooth: bubbles
+  // use content-visibility:auto, so a smooth scroll lands short as heights resolve.
+  const { scrollToEnd } = useMessageScroller();
+  const scrollToBottom = useCallback(() => {
+    scrollToEnd();
+  }, [scrollToEnd]);
+
+  const { isDragging, dragHandlers } = useDragAndDrop({
+    onDrop: (files: File[]) => {
+      if (!fileUploadRef.current) {
+        toast.error("File upload isn't available during a voice call");
+        return;
+      }
+      fileUploadRef.current.attachFiles(files);
+    },
+    multiple: true,
+  });
+
+  const { voiceModeActive, onVoiceModeHover, startVoiceMode, endVoiceCall } =
+    useVoiceModeControls(convoIdParam);
+
+  const composerProps = {
+    inputRef,
+    scrollToBottom,
+    fileUploadRef,
+    hasMessages,
+    onVoiceModeHover,
+    voiceModeActive: startVoiceMode,
+  };
+
+  // Voice mode forces the messages layout so the gradient + bar always have
+  // a stable container; the user can speak from a fresh /c without flipping
+  // layouts mid-call.
+  const useMessagesLayout = voiceModeActive || hasMessages;
+
+  if (voiceModeActive) {
+    const renderVoiceConversation = (bottomBar: ReactNode) => (
+      <>
+        <VoiceModeBackground />
+        <ChatWithMessages
+          chatRef={chatRef}
+          dragHandlers={dragHandlers}
+          bottomBar={bottomBar}
+        />
+      </>
+    );
+    return (
+      // `isolate` creates a stacking context so the gradient (z-index: -10)
+      // paints behind content but ABOVE the ancestor <main>'s bg-zinc —
+      // without it, the parent's background covers the gradient entirely.
+      <div className="relative isolate flex h-full min-h-0 flex-col">
+        {/* Only the voice bar waits for LiveKit; the conversation stays up meanwhile. */}
+        <Suspense
+          fallback={renderVoiceConversation(
+            <VoiceControlBarPending onEndCall={endVoiceCall} />,
+          )}
+        >
+          <VoiceSession
+            onEndCall={endVoiceCall}
+            renderConversation={renderVoiceConversation}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <FileDropModal isDragging={isDragging} />
+      {/* The founder's letter — bottom-right of every chat, hidden during voice calls. */}
+      <FounderLetter hidden={voiceModeActive} />
+
+      {useMessagesLayout ? (
+        <ChatWithMessages
+          chatRef={chatRef}
+          dragHandlers={dragHandlers}
+          bottomBar={
+            <>
+              <PaywallNotice className="mb-10" />
+              <Composer {...composerProps} />
+            </>
+          }
+        />
+      ) : (
+        <NewChatLayout
+          dummySectionRef={dummySectionRef}
+          dragHandlers={dragHandlers}
+          composerProps={composerProps}
+        />
+      )}
+    </div>
+  );
+});
+
+// The provider owns transcript scroll state (stick-to-bottom, scroll button,
+// imperative scrollToEnd) for everything below — including the composer slot.
+const ChatPage = React.memo(function ChatPage() {
+  return (
+    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      <MainChat />
+    </MessageScrollerProvider>
+  );
+});
+
+export default ChatPage;

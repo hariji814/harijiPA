@@ -1,0 +1,64 @@
+{
+  "slug": "zoom-drive",
+  "toolA": "Zoom",
+  "toolASlug": "zoom",
+  "toolB": "Google Drive",
+  "toolBSlug": "google-drive",
+  "tagline": "Auto-save Zoom recordings and notes to organized Google Drive folders",
+  "metaTitle": "Zoom + Google Drive Integration: Recordings Saved to Drive",
+  "metaDescription": "Upload Zoom recordings to Google Drive, file them by project or team, and save transcripts as Drive docs. harijiPA keeps your archive tidy. See the setup steps.",
+  "keywords": [
+    "zoom google drive integration",
+    "connect zoom google drive",
+    "zoom google drive automation",
+    "zoom google drive workflow",
+    "harijiPA zoom google drive"
+  ],
+  "intro": "Zoom recordings pile up in the cloud without organization, making it hard to find a specific call weeks later. Google Drive is where most teams already store their documents and shared files, yet recordings never land there automatically.\n\nharijiPA moves recordings to Drive as soon as they're ready and organizes them into folders by meeting name, date, or project. Your team always knows exactly where to find a recording, and that one archive holds both documents and video.",
+  "useCases": [
+    {
+      "title": "Auto-upload Zoom recordings to Google Drive",
+      "description": "When a recording is processed, harijiPA uploads it to the designated folder automatically. No manual downloading and re-uploading required."
+    },
+    {
+      "title": "Organize recordings by project or team folder",
+      "description": "harijiPA routes recordings to different folders based on the meeting name or host. Client calls go to the client folder; internal standups go to the team folder."
+    },
+    {
+      "title": "Save meeting transcripts as Drive documents",
+      "description": "harijiPA converts the transcript into a Google Doc and saves it alongside the recording. The searchable text doc makes it easy to find specific moments without scrubbing video."
+    },
+    {
+      "title": "Share folder links in meeting follow-up emails",
+      "description": "After saving a recording, harijiPA sends a follow-up email to meeting participants with the Drive link. Everyone has instant access without requesting permissions manually."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Zoom and Google Drive to harijiPA",
+      "description": "Authorize harijiPA with your Zoom account and Google Drive. Specify the root folder where recordings should be stored."
+    },
+    {
+      "step": "Set folder organization rules",
+      "description": "Configure how harijiPA names and organizes folders, by meeting title, date, host, or a combination. harijiPA creates subfolders automatically as new meeting series appear."
+    },
+    {
+      "step": "harijiPA archives every recording automatically",
+      "description": "When processing finishes, harijiPA transfers the recording and applies your folder rules. Your video archive stays organized without any manual intervention."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Does harijiPA delete the recording from Zoom after saving it to Drive?",
+      "answer": "By default, harijiPA saves the file and leaves the cloud recording intact. You can optionally configure harijiPA to delete the original after a successful upload to manage storage limits."
+    },
+    {
+      "question": "How long does it take for a recording to appear?",
+      "answer": "harijiPA uploads the recording as soon as processing finishes, which typically takes 5–30 minutes after the meeting ends depending on length. You'll receive a notification when it's available."
+    },
+    {
+      "question": "Can harijiPA handle recordings from multiple hosts in one organization?",
+      "answer": "Yes. harijiPA supports multiple hosts within the same organization and can route each host's recordings to a separate folder based on the host's identity."
+    }
+  ]
+}

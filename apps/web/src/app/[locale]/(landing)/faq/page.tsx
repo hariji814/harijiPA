@@ -1,0 +1,64 @@
+import "../../../styles/marketing.css";
+import type { Metadata } from "next";
+
+import JsonLd from "@/components/seo/JsonLd";
+import FAQPageClient from "@/features/faq/components/FAQPageClient";
+import FinalSection from "@/features/landing/components/sections/FinalSection";
+import { getAllFAQs, getFAQSchema } from "@/lib/faq";
+import {
+  generateBreadcrumbSchema,
+  generatePageMetadata,
+  generateProductSchema,
+  generateWebPageSchema,
+  siteConfig,
+} from "@/lib/seo";
+
+export const metadata: Metadata = generatePageMetadata({
+  title: "Frequently Asked Questions",
+  description:
+    "Answers to common questions about harijiPA: what it does, what it costs, how your data is handled, and which tools and devices it works with.",
+  path: "/faq",
+  keywords: [
+    "harijiPA FAQ",
+    "Frequently Asked Questions",
+    "AI Assistant Questions",
+    "harijiPA Help",
+    "Product Information",
+    "Common Questions",
+    "Support FAQ",
+    "AI Assistant Help",
+  ],
+});
+
+export default function FAQPage() {
+  const faqs = getAllFAQs();
+  const faqSchema = getFAQSchema();
+  const webPageSchema = generateWebPageSchema(
+    "Frequently Asked Questions",
+    "Find answers to common questions about harijiPA, your personal AI assistant.",
+    `${siteConfig.url}/faq`,
+    [
+      { name: "Home", url: siteConfig.url },
+      { name: "FAQ", url: `${siteConfig.url}/faq` },
+    ],
+  );
+  const breadcrumbSchema = generateBreadcrumbSchema([
+    { name: "Home", url: siteConfig.url },
+    { name: "FAQ", url: `${siteConfig.url}/faq` },
+  ]);
+
+  return (
+    <>
+      <JsonLd
+        data={[
+          faqSchema,
+          webPageSchema,
+          breadcrumbSchema,
+          generateProductSchema(),
+        ]}
+      />
+      <FAQPageClient faqs={faqs} />
+      <FinalSection />
+    </>
+  );
+}

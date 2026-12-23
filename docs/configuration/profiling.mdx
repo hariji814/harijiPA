@@ -1,0 +1,54 @@
+---
+title: "Profiling"
+description: "Configure PyInstrument profiling for detailed performance analysis of FastAPI requests"
+icon: "chart-line"
+---
+
+Profile slow FastAPI requests with PyInstrument. It is off by default.
+
+## Turn it on
+
+<Steps>
+  <Step title="Enable it">
+    In `apps/api/.env`:
+
+    ```bash
+    ENABLE_PROFILING=true
+    PROFILING_SAMPLE_RATE=0.1
+    ```
+  </Step>
+
+  <Step title="Restart the API">
+    Restart `mise dev`, then look for the `PyInstrument profiling` line in the startup logs.
+  </Step>
+
+  <Step title="Profile a request">
+    Add `?profile=1` to any request. You get an HTML report instead of JSON.
+
+    ```bash
+    curl "http://localhost:8000/api/v1/user/me?profile=1" > profile.html
+    ```
+
+    With `mise dev --agent` running, no sign-in header is needed.
+  </Step>
+</Steps>
+
+## Options
+
+| Variable | Default | What it does |
+| -------- | ------- | ------------ |
+| `ENABLE_PROFILING` | `false` | Master switch |
+| `PROFILING_SAMPLE_RATE` | `1.0` | Fraction of requests profiled in the background. Results go to the logs. Clients still get normal JSON |
+
+<Warning>
+  The default sample rate profiles every request. Lower it whenever you enable profiling: `0.1` for development, `0.01` for production. Use `0.0` for manual `?profile=1` only.
+</Warning>
+
+`?profile=` accepts `1`, `true`, or `yes`.
+
+## Troubleshooting
+
+| Problem | Fix |
+| ------- | --- |
+| Nothing happens | Check `ENABLE_PROFILING=true` and restart the API |
+| Too slow | Lower `PROFILING_SAMPLE_RATE` |

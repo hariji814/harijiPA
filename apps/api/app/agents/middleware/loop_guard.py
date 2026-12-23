@@ -1,0 +1,393 @@
+"""Tool-loop guardrail middleware.
+
+Tracks identical failures (same tool + args failing, by status or by an error body),
+same-tool failures, and repeats (the same tool + args issued again this run,
+whatever the outcome). A read-only call repeated after a fold took its result out
+of the thread, or repeated past the repeat block, is answered from the run's own
+record instead of being run again or refused. Warn thresholds append an in-band note; stop thresholds skip the call with
+a synthetic error (failure stops in background runs only). A warned or blocked
+result is stamped with its StallSignal for the run's telemetry, a call and result
+both new to the run with LOOP_GUARD_PROGRESS_KWARG for its progress count.
+
+Counters are keyed by run (thread_id + root_request_id): the graph is a
+per-process singleton, and the executor keeps one thread per conversation
+across every turn and scheduled run. A bounded LRU keeps memory flat.
+"""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+from collections.abc import Awaitable, Callable
+from typing import Any, cast
+
+from langchain.agents.middleware import AgentMiddleware
+from langchain.agents.middleware.types import ToolCallRequest
+from langchain_core.messages import ToolMessage
+from langchain_core.tools import BaseTool
+from langgraph.types import Command
+
+from app.agents.core.outcome_review import earlier_result
+from app.agents.core.run_progress import StallSignal, call_key
+from app.agents.core.subagents.call_record import tool_call_failed
+from app.agents.middleware.compaction import as_tool_message_command
+from app.agents.tools.execute.resolver import resolve_tool
+from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
+from app.constants.llm import (
+    CODING_TOOL_NAMES,
+    LOOP_GUARD_MAX_TRACKED_RUNS,
+    LOOP_GUARD_PROGRESS_KWARG,
+    LOOP_GUARD_REUSED_NOTE,
+    LOOP_GUARD_SAME_RESULT_SIGNAL,
+    LOOP_GUARD_SIGNAL_KWARG,
+    LOOP_GUARD_STOP_IDENTICAL,
+    LOOP_GUARD_STOP_REPEAT,
+    LOOP_GUARD_STOP_SAME_TOOL,
+    LOOP_GUARD_WARN_IDENTICAL,
+    LOOP_GUARD_WARN_REPEAT,
+    LOOP_GUARD_WARN_SAME_TOOL,
+)
+from app.constants.log_tags import LogTag
+from app.models.agent_models import AgentConfigurable, runtime_configurable
+from app.override.langgraph_bigtool.utils import State
+from app.services.hil.read_only import is_read_only
+from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
+from shared.py.wide_events import log
+
+_UNKNOWN_RUN = "unknown"
+
+#: (thread_id, root_request_id): one run of one graph thread.
+RunKey = tuple[str, str]
+
+
+def _stamp(result: ToolMessage, signal: StallSignal) -> None:
+    result.additional_kwargs = {**result.additional_kwargs, LOOP_GUARD_SIGNAL_KWARG: signal.value}
+
+
+class _RunCounters:
+    """Call and failure tallies for a single run."""
+
+    __slots__ = ("calls", "identical", "last_failure_key", "per_tool", "results")
+
+    def __init__(self) -> None:
+        # (tool_name, args_hash) -> consecutive identical-argument failures
+        self.identical: dict[tuple[str, str], int] = {}
+        # The most recent failing (tool_name, args_hash), or None after a success.
+        # Used to keep `identical` truly consecutive: any intervening success or a
+        # different failing call breaks the streak.
+        self.last_failure_key: tuple[str, str] | None = None
+        # tool_name -> total failures for this tool this run
+        self.per_tool: dict[str, int] = {}
+        # (tool_name, args_hash) -> times issued this run, whatever the outcome,
+        # consecutive or not: interleaving reset a consecutive-only count while a
+        # live run issued one query 14 times.
+        self.calls: dict[tuple[str, str], int] = {}
+        # (tool_name, result hash) -> times that successful result came back this run.
+        self.results: dict[tuple[str, str], int] = {}
+
+
+class LoopGuardMiddleware(AgentMiddleware):
+    """Nudge a model looping on a tool call, then halt it; stamp the calls that make progress.
+
+    Failure stops are decided per call from the run's execution_mode: the
+    executor graph is one per-process singleton shared by both run kinds.
+    """
+
+    def __init__(self, max_tracked_runs: int = LOOP_GUARD_MAX_TRACKED_RUNS) -> None:
+        super().__init__()
+        self._max_tracked_runs = max_tracked_runs
+        self._runs: OrderedDict[RunKey, _RunCounters] = OrderedDict()
+
+    async def awrap_tool_call(
+        self,
+        request: ToolCallRequest,
+        handler: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]],
+    ) -> ToolMessage | Command[str]:
+        call = raw_tool_call(request)
+        tool_name, tool_call_id = call.name, call.id
+        args_key = call_key(call.args)
+        failure_key = (tool_name, args_key)
+
+        configurable: AgentConfigurable = runtime_configurable(request)
+        counters = self._counters_for(self._run_key(configurable))
+        # Only carry the identical tally when the immediately-preceding failure was
+        # this same call — a success or a different failing call in between resets
+        # the "consecutive" streak.
+        identical_before = (
+            counters.identical.get(failure_key, 0)
+            if counters.last_failure_key == failure_key
+            else 0
+        )
+        same_tool_before = counters.per_tool.get(tool_name, 0)
+
+        # Identical calls this run, regardless of outcome (redundant duplicates).
+        repeat = counters.calls.get(failure_key, 0) + 1
+        counters.calls[failure_key] = repeat
+
+        if (reused := await self._reused_read(request, configurable, repeat)) is not None:
+            # A saved success breaks the consecutive failure streak as a real one does.
+            counters.last_failure_key = None
+            return reused
+
+        # Only a background run has no user to be surprised by a refused call.
+        if configurable.get("execution_mode") == "background":
+            # Failure-specific stop is checked FIRST: it's the more specific
+            # diagnosis, and checking repeat first would shadow it with the
+            # generic duplicate message on a run of identical failing calls.
+            stopped = self._hard_stop_message(
+                tool_name, tool_call_id, identical_before, same_tool_before
+            )
+            if stopped is not None:
+                log.warning(
+                    f"{LogTag.AGENT} Loop guard hard-stopped tool — tool not executed",
+                    tool_name=tool_name,
+                    identical=identical_before,
+                    same_tool=same_tool_before,
+                )
+                return stopped
+
+        # A repeat returns what the run already has, so it is refused whoever is watching.
+        if repeat >= LOOP_GUARD_STOP_REPEAT:
+            log.warning(
+                f"{LogTag.AGENT} Loop guard hard-stopped tool — redundant duplicate call not executed",
+                tool_name=tool_name,
+                repeat=repeat,
+            )
+            return ToolMessage(
+                content=(
+                    f"[Loop guard] Blocked without executing: `{tool_name}` has already been "
+                    f"called {repeat} times this run with identical arguments (limit "
+                    f"{LOOP_GUARD_STOP_REPEAT}). Re-running it will return the same result — "
+                    "reuse the earlier result, or if the task is done, stop and report it."
+                ),
+                tool_call_id=tool_call_id,
+                name=tool_name,
+                status="error",
+                additional_kwargs={
+                    "loop_guard_stopped": True,
+                    LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value,
+                },
+            )
+
+        result = await handler(request)
+        # Only failures feed the loop counters; a success breaks the consecutive
+        # streak (clears last_failure_key) so an alternating fail/succeed pattern
+        # never trips the identical guard.
+        if not isinstance(result, ToolMessage) or not tool_call_failed(result):
+            counters.last_failure_key = None
+            # spawn_subagent and other state-writing tools answer with a Command around their message.
+            matched = as_tool_message_command(result)
+            message = matched[1] if matched is not None else result
+            if isinstance(message, ToolMessage):
+                self._note_result(counters, tool_name, message, first_call=repeat == 1)
+            # A successful call that repeats identical arguments is still a loop —
+            # warn in-band so the model reuses the earlier result instead of
+            # re-issuing the same handoff/search.
+            if isinstance(result, ToolMessage) and repeat >= LOOP_GUARD_WARN_REPEAT:
+                log.warning(
+                    f"{LogTag.AGENT} Loop guard repeat-warning appended for tool",
+                    tool_name=tool_name,
+                    repeat=repeat,
+                )
+                self._append_note(
+                    result,
+                    f"{TOOL_RESULT_NOTE_SEPARATOR}[Loop guard: `{tool_name}` has now been called "
+                    f"{repeat} times this run "
+                    "with identical arguments. The result won't change — reuse the earlier result "
+                    "and move on instead of repeating this call.]",
+                )
+                _stamp(result, StallSignal.IDENTICAL_REPEAT)
+            return result
+
+        identical = identical_before + 1
+        same_tool = same_tool_before + 1
+        counters.identical[failure_key] = identical
+        counters.last_failure_key = failure_key
+        counters.per_tool[tool_name] = same_tool
+
+        warning = self._warning_note(tool_name, identical, same_tool)
+        if warning:
+            log.warning(
+                f"{LogTag.AGENT} Loop guard warning appended",
+                tool_name=tool_name,
+                identical=identical,
+                same_tool=same_tool,
+            )
+            note, signal = warning
+            self._append_note(result, note)
+            _stamp(result, signal)
+        return result
+
+    @staticmethod
+    async def _reused_read(
+        request: ToolCallRequest, configurable: AgentConfigurable, repeat: int
+    ) -> ToolMessage | None:
+        """Answer a repeated read-only call from the result the run saved; None runs it as usual.
+
+        Only a result a fold took out of the thread, or a repeat the guard would block:
+        a read the model can still see may be checking something its own work changed.
+        """
+        call = unpack_tool_call(request)
+        raw = raw_tool_call(request)
+        saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
+        if saved is None or not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
+            return None
+        if not await _reads_only(request, call.name, configurable):
+            return None
+        # A write since the saved read may have changed what it shows: read it again then.
+        for later in saved.later_tools - {call.name}:
+            if not await _reads_outside_the_workspace(await _resolved_tool(later, configurable)):
+                return None
+        log.info(f"{LogTag.AGENT} Loop guard answered a repeated read from the run's record")
+        log.set_ns("loop_guard", reused_reads=1)
+        return ToolMessage(
+            content=f"{saved.result}{TOOL_RESULT_NOTE_SEPARATOR}{LOOP_GUARD_REUSED_NOTE}",
+            tool_call_id=raw.id,
+            name=raw.name,
+            additional_kwargs={LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value},
+        )
+
+    def _hard_stop_message(
+        self, tool_name: str, tool_call_id: str, identical: int, same_tool: int
+    ) -> ToolMessage | None:
+        """Return a synthetic error to send *instead of* running the tool, or None."""
+        if identical >= LOOP_GUARD_STOP_IDENTICAL:
+            signal = StallSignal.IDENTICAL_FAILURE
+            content = (
+                f"[Loop guard] Blocked without executing: `{tool_name}` has already failed "
+                f"{identical} times this run with identical arguments (limit {LOOP_GUARD_STOP_IDENTICAL}). "
+                "This call will keep failing — stop retrying it, re-read the earlier errors, and "
+                "either change the arguments/approach or move on to a different step."
+            )
+        elif same_tool >= LOOP_GUARD_STOP_SAME_TOOL:
+            signal = StallSignal.SAME_TOOL_FAILURE
+            content = (
+                f"[Loop guard] Blocked without executing: `{tool_name}` has already failed "
+                f"{same_tool} times this run (limit {LOOP_GUARD_STOP_SAME_TOOL}). This tool is not "
+                "working for the current task — stop calling it, re-read the earlier errors, and try "
+                "a different approach or step."
+            )
+        else:
+            return None
+        return ToolMessage(
+            content=content,
+            tool_call_id=tool_call_id,
+            name=tool_name,
+            status="error",
+            additional_kwargs={"loop_guard_stopped": True, LOOP_GUARD_SIGNAL_KWARG: signal.value},
+        )
+
+    def _warning_note(
+        self, tool_name: str, identical: int, same_tool: int
+    ) -> tuple[str, StallSignal] | None:
+        """In-band note for an error result and the signal it names, or None below the thresholds."""
+        if identical >= LOOP_GUARD_WARN_IDENTICAL:
+            return (
+                f"\n\n[Loop guard: this exact call to `{tool_name}` has now failed {identical} "
+                "times in a row. Re-read the error above and change your arguments or approach — "
+                "retrying it unchanged will keep failing.]"
+            ), StallSignal.IDENTICAL_FAILURE
+        if same_tool >= LOOP_GUARD_WARN_SAME_TOOL:
+            return (
+                f"\n\n[Loop guard: `{tool_name}` has failed {same_tool} times this run. Re-read the "
+                "errors and reconsider your strategy instead of calling it again the same way.]"
+            ), StallSignal.SAME_TOOL_FAILURE
+        return None
+
+    @staticmethod
+    def _note_result(
+        counters: _RunCounters, tool_name: str, result: ToolMessage, *, first_call: bool
+    ) -> None:
+        """Stamp a new call with a new result as progress; signal a new call that keeps getting an old one.
+
+        A result the run already had, answering new arguments, is paging past the end.
+        """
+        result_key = (tool_name, call_key(result.text))
+        copies = counters.results.get(result_key, 0) + 1
+        counters.results[result_key] = copies
+        if not first_call:
+            return
+        if copies == 1:
+            result.additional_kwargs = {**result.additional_kwargs, LOOP_GUARD_PROGRESS_KWARG: True}
+        elif copies >= LOOP_GUARD_SAME_RESULT_SIGNAL:
+            _stamp(result, StallSignal.SAME_RESULT)
+
+    @staticmethod
+    def _append_note(result: ToolMessage, note: str) -> None:
+        """Append the note to the error message's content in place.
+
+        Tool errors from the DynamicToolNode carry string content; the list
+        (content-block) form is handled defensively so the guard never drops a
+        model's error text.
+        """
+        # Typed as `str | list[...]`, but kept as Any so the non-string, non-list
+        # fallback below stays reachable rather than being narrowed away.
+        content: Any = result.content
+        if isinstance(content, str):
+            result.content = content + note
+        elif isinstance(content, list):
+            result.content = [*content, note]
+        else:
+            result.content = f"{content}{note}"
+        result.additional_kwargs = {
+            **getattr(result, "additional_kwargs", {}),
+            "loop_guard_warned": True,
+        }
+
+    def _counters_for(self, run_key: RunKey) -> _RunCounters:
+        counters = self._runs.get(run_key)
+        if counters is None:
+            counters = _RunCounters()
+            self._runs[run_key] = counters
+            while len(self._runs) > self._max_tracked_runs:
+                self._runs.popitem(last=False)
+        else:
+            self._runs.move_to_end(run_key)
+        return counters
+
+    @staticmethod
+    def _run_key(configurable: AgentConfigurable) -> RunKey:
+        return (
+            configurable.get("thread_id") or _UNKNOWN_RUN,
+            configurable.get("root_request_id") or _UNKNOWN_RUN,
+        )
+
+
+async def _reads_only(request: ToolCallRequest, name: str, configurable: AgentConfigurable) -> bool:
+    """Return whether the call's real tool only reads, seen through the execute proxy."""
+    tool = tool_of(request)
+    if tool is not None and tool.name != name:
+        tool = await _resolved_tool(name, configurable)
+    return await _reads_outside_the_workspace(tool)
+
+
+async def _resolved_tool(name: str, configurable: AgentConfigurable) -> BaseTool | None:
+    """Return the tool the user's run knows by name, aliases included; None when it cannot be found."""
+    try:
+        resolved = await resolve_tool(configurable.get("user_id"), name)
+    except Exception as e:  # the registry or a provider lookup; the guard then reuses nothing
+        log.error(
+            f"{LogTag.AGENT} Loop guard could not resolve a tool to judge it",
+            tool_name=name,
+            error_type=type(e).__name__,
+        )
+        return None
+    return resolved.tool if resolved is not None else None
+
+
+async def _reads_outside_the_workspace(tool: BaseTool | None) -> bool:
+    """Return whether the tool only reads, and reads no workspace file the run may have changed.
+
+    A tool that cannot be found or judged is not one. The canonical name decides, so an alias
+    cannot slip by.
+    """
+    if tool is None or tool.name in CODING_TOOL_NAMES:
+        return False
+    try:
+        return await is_read_only(tool)
+    except Exception as e:  # the classifier's model call; the repeat guard still holds the call
+        log.error(
+            f"{LogTag.AGENT} Loop guard could not judge whether a repeated call only reads",
+            tool_name=tool.name,
+            error_type=type(e).__name__,
+        )
+        return False

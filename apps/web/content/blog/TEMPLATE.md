@@ -1,0 +1,21 @@
+---
+title: "name"
+description: "What the post covers, 120 to 160 characters"
+date: "2025-12-01"
+authors:
+  - name: "Aryan Randeriya"
+    role: "Founder & CEO"
+    avatar: "https://avatars.githubusercontent.com/u/64796509?v=4"
+    linkedin: "https://linkedin.com/in/aryanranderiya"
+    twitter: "https://twitter.com/aryanranderiya"
+    github: "https://github.com/aryanranderiya"
+  - name: "Dhruv Maradiya"
+    role: "Founder & CTO"
+    avatar: "https://avatars.githubusercontent.com/u/87976750?v=4"
+    linkedin: "https://linkedin.com/in/dhruvmaradiya"
+    twitter: "https://twitter.com/dhruvmaradiya"
+    github: "https://github.com/dhruv-maradiya"
+category: "Product"
+image: "/images/blog/image.webp"
+slug: "slug"
+---

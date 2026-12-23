@@ -1,0 +1,141 @@
+# API mise.toml for harijiPA
+# This file defines tasks for the harijiPA API (Python/FastAPI).
+#
+# Quick Start:
+#   mise dev             # Start development server
+#   mise install         # Install dependencies
+#   mise tasks               # List all available commands
+
+[env]
+PROJECT_NAME = "{{ config_root | basename }}"
+
+[tasks.migrate]
+description = "Run the release's data migrations (scripts/post_deploy.py), each once; dev runs it first"
+run = "uv run --group backend python -m scripts.post_deploy --apply"
+
+[tasks.dev]
+description = "Run development server with hot reload"
+depends = ["migrate"]
+run = "uv run --group backend uvicorn app.main:app --port 8000 --reload --reload-dir app --log-level info"
+
+[tasks."dev:vm"]
+description = "Run the API dockered (port 8000) with the JuiceFS FUSE mount — for workspace v2, sandbox file ops, and artifact streaming, which a native host process can't provide. Brings up the `backend` compose profile only (does not touch web). NOTE: a real JuiceFS mount needs R2 creds in .env (R2_ACCOUNT_ID / R2_BUCKET / R2_ACCESS_KEY / R2_SECRET_KEY + JUICEFS_META_URL_TEMPLATE); without them the entrypoint skips the mount and the storage helpers no-op, same as native `mise dev`. Stop the native `mise dev` API first (port 8000 conflict)."
+env = { COMPOSE_PROFILES = "backend" }
+run = "nx run docker:docker:up && nx run docker:docker:logs"
+
+[tasks.start]
+description = "Run production server"
+run = "uv run --group backend fastapi run"
+
+[tasks.lint]
+description = "Run ruff linter (via Nx with caching)"
+run = "nx lint api"
+
+[tasks."lint:fix"]
+description = "Run ruff linter with auto-fix"
+run = "nx lint:fix api"
+
+[tasks.format]
+description = "Format code with ruff"
+run = "nx format api"
+
+[tasks."format:check"]
+description = "Check code formatting (via Nx with caching)"
+run = "nx format:check api"
+
+[tasks.mypy]
+description = "Run mypy type checker (via Nx with caching)"
+run = "nx type-check api"
+
+[tasks."type-check"]
+description = "Run mypy type checker (via Nx with caching)"
+run = "nx type-check api"
+
+[tasks.schema]
+description = "Test API schema with schemathesis"
+run = "uvx schemathesis run http://localhost:8000/openapi.json"
+
+[tasks."schema:write"]
+description = "Test API schema and write report"
+run = "uvx schemathesis run http://localhost:8000/openapi.json --report-junit-path report.xml"
+
+[tasks.bandit]
+description = "Run bandit security scanner"
+run = "uv run --frozen --no-build --isolated --only-group lint bandit -r app"
+
+[tasks."pip:audit"]
+description = "Audit pip packages for vulnerabilities"
+run = "uv export --no-dev --frozen --no-emit-header | uv run --frozen --no-build --isolated --only-group lint pip-audit --disable-pip --no-deps -r /dev/stdin"
+
+[tasks.secrets]
+description = "Detect secrets in codebase"
+run = "uvx detect-secrets scan --all-files"
+
+[tasks.precommit]
+description = "Run all prek checks (ruff, mypy, bandit, pip-audit, detect-secrets)"
+run = "prek run --all-files"
+
+[tasks."precommit:ruff"]
+description = "Run ruff linter (prek hook)"
+run = "prek run ruff"
+
+[tasks."precommit:ruff-format"]
+description = "Run ruff formatter (prek hook)"
+run = "prek run ruff-format"
+
+[tasks."precommit:trailing-whitespace"]
+description = "Check trailing whitespace (prek hook)"
+run = "prek run trailing-whitespace"
+
+[tasks."precommit:check-yaml"]
+description = "Check YAML files (prek hook)"
+run = "prek run check-yaml"
+
+[tasks."precommit:check-merge-conflict"]
+description = "Check for merge conflicts (prek hook)"
+run = "prek run check-merge-conflict"
+
+[tasks."precommit:check-large-files"]
+description = "Check for large files (prek hook)"
+run = "prek run check-added-large-files"
+
+[tasks."precommit:check-ast"]
+description = "Check Python AST (prek hook)"
+run = "prek run check-ast"
+
+[tasks."precommit:bandit"]
+description = "Run bandit security scanner (prek hook)"
+run = "prek run bandit"
+
+[tasks."precommit:mypy"]
+description = "Run mypy type checker (prek hook)"
+run = "prek run mypy"
+
+[tasks."precommit:pip-audit"]
+description = "Audit pip packages (prek hook)"
+run = "prek run pip-audit"
+
+[tasks."precommit:detect-secrets"]
+description = "Detect secrets in codebase (prek hook)"
+run = "prek run detect-secrets"
+
+[tasks.deps]
+description = "Install all dependencies (backend + dev)"
+run = "uv sync --group backend --group dev"
+
+[tasks."deps:backend"]
+description = "Install backend + dev dependencies only"
+run = "uv sync --group backend --group dev"
+
+[tasks."seed:workflows"]
+description = "Seed workflows"
+run = "uv run --group backend python scripts/seed_workflows.py"
+
+[tasks."test:unit"]
+description = "Run unit tests only (no real services needed)"
+run = "USE_REAL_SERVICES=0 uv run --group backend --group dev pytest tests/unit --tb=short -q"
+
+[tasks.clean]
+description = "Clean up __pycache__ and build artifacts"
+run = "find . -type d -name '__pycache__' -exec rm -rf {} + && find . -type f -name '*.pyc' -delete"
+

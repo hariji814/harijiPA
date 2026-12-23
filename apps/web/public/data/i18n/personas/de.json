@@ -1,0 +1,2043 @@
+{
+  "software-developers": {
+    "title": "KI-Assistent für Softwareentwickler",
+    "role": "Softwareentwickler",
+    "metaTitle": "KI-Assistent für Entwickler: GitHub-Triage und Standups",
+    "metaDescription": "Weniger Fokusverlust durch Benachrichtigungen und Statusmeetings. harijiPA sortiert GitHub und Linear, schreibt Ihr Standup und bereitet Meetings vor.",
+    "keywords": [
+      "KI-Assistent für Entwickler",
+      "Produktivitätstool für Entwickler",
+      "GitHub-Automatisierung",
+      "Linear-KI-Integration",
+      "Automatisierung von Coding-Workflows",
+      "KI für Code-Review-Automatisierung",
+      "GitHub-KI-Assistent",
+      "Linear-KI-Automatisierung",
+      "Entwickler-Workflow-Automatisierung",
+      "beste KI für Softwareentwickler",
+      "Open Source KI für Entwickler",
+      "Self-hosted KI-Entwicklertool",
+      "KI-Generator für Standup-Zusammenfassungen",
+      "Tool für Entwickler-Kontextwechsel",
+      "Slack-Automatisierung für Entwickler"
+    ],
+    "intro": "Laut dem Octoverse-Bericht 2024 von GitHub verbringen Softwareentwickler schätzungsweise 58 % ihrer Zeit mit Aufgaben, die nicht direkt mit dem Programmieren zu tun haben. Der ständige Wechsel zwischen Slack-Threads, GitHub-Benachrichtigungen, Linear-Tickets und E-Mails erschwert die nötige Konzentration für hochwertige Code-Arbeit. harijiPA fungiert als proaktiver KI-Assistent, der Ihren Entwickler-Workflow von Anfang bis Ende verwaltet – vom Priorisieren der GitHub-Benachrichtigungen bis zur Vorbereitung der täglichen Standup-Zusammenfassungen. So verbringen Sie mehr Zeit im Editor und weniger Zeit mit Tools-Management.",
+    "painPoints": [
+      "Ständige Kontextwechsel zwischen GitHub, Linear, Slack und E-Mail unterbrechen konzentrierte Arbeitsphasen",
+      "Code-Review-Benachrichtigungen häufen sich, was zu Merge-Engpässen und veralteten Pull-Requests führt",
+      "Manuelle Standup-Berichte und Status-Updates kosten täglich über 30 Minuten",
+      "Das Nachverfolgen von abteilungsübergreifenden Abhängigkeiten und Deployment-Status über verschiedene Tools hinweg ist mühsam"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automatisiertes GitHub- & Linear-Triage",
+        "description": "harijiPA überwacht deine GitHub-Benachrichtigungen und den Linear-Posteingang, priorisiert Aufgaben nach Dringlichkeit und zeigt dir nur das an, was wirklich deine Aufmerksamkeit braucht. Es entwirft Antworten auf Routineanfragen und verknüpft zugehörige PRs automatisch mit den entsprechenden Tickets."
+      },
+      {
+        "title": "Intelligente Standup-Zusammenfassungen",
+        "description": "Jeden Morgen fasst harijiPA deine gemergten PRs, erledigten Tickets und laufenden Arbeiten in einem formatierten Standup-Update zusammen. Mit nur einem Klick kannst du es direkt in Slack posten."
+      },
+      {
+        "title": "Proaktive Kalender- & Meetingvorbereitung",
+        "description": "harijiPA durchsucht deinen Google Kalender nach bevorstehenden Meetings, zieht relevante Linear-Tickets und GitHub-Diskussionen heran und bereitet Briefing-Notizen vor, sodass du für jedes Sprint-Planning und Code-Review bestens vorbereitet bist."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Wie integriert sich harijiPA in meinen bestehenden Entwickler-Workflow?",
+        "answer": "harijiPA verbindet sich nativ über MCP-Integrationen mit GitHub, Linear, Slack und Google Kalender. Es überwacht diese Tools im Hintergrund, lernt deine Arbeitsweise und zeigt dir relevante Informationen proaktiv an, ohne dass du deine Arbeitsweise ändern musst."
+      },
+      {
+        "question": "Kann harijiPA bei Code-Reviews helfen?",
+        "answer": "harijiPA behält offene PRs in deinen Repositories im Blick, benachrichtigt dich über Reviews, die deine Aufmerksamkeit erfordern, und fasst Code-Änderungen zusammen. Es kann erste Review-Kommentare vorschlagen und stellt sicher, dass kein PR in deiner Warteschlange veraltet."
+      },
+      {
+        "question": "Sind meine Code-Daten bei harijiPA sicher?",
+        "answer": "harijiPA ist open source (MIT) und für persönliche oder kommerzielle Nutzung selbst hostbar; gewinnorientierte Unternehmen können harijiPA unter der MIT-Lizenz selbst hosten. Du kannst es auf deiner eigenen Infrastruktur mit vollständiger Datenkontrolle betreiben. harijiPA nutzt deine Daten weder zum Training noch werden sie an Dritte weitergegeben."
+      }
+    ]
+  },
+  "product-managers": {
+    "title": "KI-Assistent für Produktmanager",
+    "role": "Produktmanager",
+    "metaTitle": "KI-Assistent für Produktmanager: Stakeholder-Reports",
+    "metaDescription": "Schluss mit manuell gebauten Status-Updates. harijiPA entwirft Stakeholder-Reports, sammelt Feature-Wünsche aus Slack und E-Mail und hält die Roadmap synchron.",
+    "keywords": [
+      "KI-Assistent für Produktmanager",
+      "Automatisierung im Produktmanagement",
+      "Roadmap-Management mit KI",
+      "Automatisierung von Stakeholder-Updates",
+      "Produktivitäts-Tool für PMs",
+      "KI zur Nachverfolgung von Feature-Anfragen",
+      "Linear-KI für Produktmanager",
+      "Notion-Roadmap-Automatisierung",
+      "Workflow-Tool für Produktmanager",
+      "Beste KI für Produktmanager",
+      "Open-Source-KI für PMs",
+      "KI für Sprint-Planung",
+      "Stakeholder-Reporting-KI-Tool",
+      "KI für Meeting-Vorbereitung von Produktmanagern",
+      "Asana-KI-Integration für PMs"
+    ],
+    "intro": "Produktmanager agieren an der Schnittstelle von Engineering, Design, Business und Customer Success. Laut einer Umfrage von Productboard aus dem Jahr 2024 verbringen PMs zahlreiche % ihrer Woche mit Status-Updates, Meeting-Vorbereitung und Tool-Management, statt mit strategischem Produktdenken. harijiPA ist Ihr proaktiver KI-Co-Pilot, der Informationen aus Linear, Slack, Gmail und Notion bündelt, damit Sie sich darauf konzentrieren können, das richtige Produkt zu entwickeln, statt Prozesse zu verwalten.",
+    "painPoints": [
+      "Für Stakeholder-Updates müssen Daten manuell aus Linear, GitHub und Slack-Kanälen zusammengetragen werden",
+      "Feature-Anfragen verteilen sich auf E-Mail, Slack-Nachrichten und Support-Tickets – eine einheitliche Übersicht fehlt",
+      "Meeting-Überlastung lässt zu wenig Zeit für Nutzerforschung und strategische Planung",
+      "Die Aktualisierung der Roadmap-Dokumentation in Notion und Linear ist ein ständiger Aufwand"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automatisierte Stakeholder-Berichte",
+        "description": "harijiPA sammelt Sprint-Fortschritte aus Linear, Deployment-Updates aus GitHub und Team-Diskussionen aus Slack, um wöchentliche Stakeholder-Berichte zu erstellen. Diese werden im gewünschten Format vorbereitet und per Gmail oder Slack versendet."
+      },
+      {
+        "title": "Feature-Anfragen bündeln",
+        "description": "harijiPA überwacht Gmail, Slack und Support-Kanäle nach Feature-Anfragen, kategorisiert sie nach Thema und Dringlichkeit und erstellt organisierte Linear-Tickets mit vollständigem Kontext."
+      },
+      {
+        "title": "Meeting-Intelligenz",
+        "description": "Vor jedem Meeting bereitet harijiPA Briefing-Dokumente mit relevanten Kennzahlen, aktuellen Diskussionen und offenen Aufgaben vor. Nach den Meetings hält es Entscheidungen fest und legt Folgeaufgaben in Todoist oder Linear an."
+      },
+      {
+        "title": "Roadmap-Synchronisierung",
+        "description": "harijiPA hält deine Roadmap-Dokumente in Notion mit den Projektstatus in Linear synchron und markiert Abweichungen oder schlägt Aktualisierungen vor, wenn sich Meilensteine verschieben."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Kann harijiPA mein Projektmanagement-Tool ersetzen?",
+        "answer": "harijiPA ergänzt bestehende Tools wie Linear, Asana oder Notion, statt sie zu ersetzen. Es fungiert als intelligente Ebene, die diese Tools miteinander verbindet, den Datenfluss automatisiert und Einblicke liefert – damit du weniger Zeit mit Tool-Management verbringst und dich mehr auf die Produktstrategie konzentrieren kannst."
+      },
+      {
+        "question": "Wie unterstützt harijiPA die Kommunikation mit Stakeholdern?",
+        "answer": "harijiPA sammelt automatisch Fortschrittsdaten aus deinen Engineering-Tools, erstellt Status-Updates in deinem bevorzugten Format und kann sie planmäßig per E-Mail oder Slack versenden. So bleiben Stakeholder informiert, ohne dass du Berichte manuell erstellen musst."
+      }
+    ]
+  },
+  "designers": {
+    "title": "KI-Assistent für Designer:innen",
+    "role": "Designer:innen",
+    "metaTitle": "KI-Assistent für Designer:innen: Feedback an einem Ort",
+    "metaDescription": "Kein Suchen mehr nach Feedback in Slack-Threads und E-Mails. harijiPA sammelt Kommentare an einem Ort, plant Design-Reviews und erfasst Anfragen.",
+    "keywords": [
+      "KI-Assistent für Designer:innen",
+      "Automatisierung von Design-Workflows",
+      "Design Operations KI",
+      "Management von Design-Feedback",
+      "Produktivitäts-Tool für Kreative",
+      "KI für UX-Designer:innen",
+      "KI-Tool für Design Operations",
+      "Produktivitäts-Tool für Designer",
+      "KI für Produktdesigner:innen",
+      "KI für die Planung von Design-Reviews",
+      "Figma-Workflow-Automatisierung",
+      "Beste KI für Designer:innen",
+      "Automatisierung der Design-Übergabe",
+      "KI für die Aggregation von Design-Feedback",
+      "UX-Designer-Workflow-Tool"
+    ],
+    "intro": "Designer verbringen unverhältnismäßig viel Zeit mit operativen Aufgaben anstatt mit kreativer Arbeit. Eine Studie von InVision ergab, dass Designer etwa 35 % ihrer Zeit für Nicht-Design-Aktivitäten aufwenden, wie z. B. das Verwalten von Feedback, das Schreiben von Dokumentationen und die Koordination mit Stakeholdern. harijiPA automatisiert die operative Seite der Designarbeit, verwaltet die Feedback-Sammlung, plant Reviews und hält die Übergabedokumentation aktuell, sodass Sie sich auf die Erstellung außergewöhnlicher Benutzererlebnisse konzentrieren können.",
+    "painPoints": [
+      "Design-Feedback ist über Slack-Threads, E-Mail-Ketten und Besprechungsnotizen verstreut, ohne eine einzige Quelle der Wahrheit.",
+      "Die Übergabedokumentation veraltet mit der Iteration der Designs, was zu Fehlausrichtungen in der Entwicklung führt.",
+      "Die Planung von Design-Reviews und -Kritiken über verschiedene Zeitzonen hinweg verschlingt Stunden der Koordination.",
+      "Die Verfolgung der Design-Anfrageaufnahme von Produkt und Entwicklung entbehrt der Struktur."
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Zentralisierte Feedback-Sammlung",
+        "description": "harijiPA überwacht Slack-Kanäle und Gmail auf Design-Feedback, ordnet Kommentare nach Projekt und Bildschirm und erstellt strukturierte Zusammenfassungen in Notion, damit nichts durchrutscht."
+      },
+      {
+        "title": "Automatisierte Design-Review-Planung",
+        "description": "harijiPA koordiniert Design-Kritik-Sitzungen, indem es optimale Zeiten in Google Calendar findet, Einladungen mit Kontextlinks versendet und Pre-Review-Briefings mit den letzten Änderungen vorbereitet."
+      },
+      {
+        "title": "Anfrage-Aufnahme-Management",
+        "description": "Design-Anfragen aus Slack-Nachrichten und E-Mails werden automatisch erfasst, kategorisiert und mit relevantem Kontext und Prioritätsstufen zu Ihrem Todoist- oder Linear-Backlog hinzugefügt."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Kann harijiPA bei der Verwaltung der Designsystemdokumentation helfen?",
+        "answer": "harijiPA hilft, Ihre Notion- oder Google Docs-Dokumentation mit Projektaktualisierungen synchron zu halten. Es kann markieren, wann die Dokumentation basierend auf Linear-Ticketänderungen aktualisiert werden muss, und Aktualisierungszusammenfassungen für Ihre Überprüfung entwerfen."
+      },
+      {
+        "question": "Wie handhabt harijiPA Design-Feedback aus mehreren Kanälen?",
+        "answer": "harijiPA überwacht Slack, Gmail und andere verbundene Kanäle auf designbezogene Diskussionen. Es aggregiert Feedback nach Projekt, identifiziert Aktionspunkte und erstellt organisierte Zusammenfassungen, sodass Sie eine einzige Ansicht aller Stakeholder-Eingaben haben."
+      }
+    ]
+  },
+  "startup-founders": {
+    "title": "KI-Assistent für Startup-Gründer",
+    "role": "Startup-Gründer",
+    "metaTitle": "KI-Assistent für Gründer: Investoren-Updates und Postfach",
+    "metaDescription": "Holen Sie sich Stunden aus Postfach und Status-Updates zurück. harijiPA entwirft Investoren-Updates, sortiert E-Mails und koordiniert Recruiting.",
+    "keywords": [
+      "KI-Assistent für Startup-Gründer",
+      "Tool für Gründerproduktivität",
+      "Startup-Automatisierung",
+      "Automatisierung von Investoren-Updates",
+      "KI für Gründer-Workflow",
+      "KI zum Schreiben von Investoren-Updates",
+      "Tool zur E-Mail-Triage für Gründer",
+      "Automatisierung der Hiring-Pipeline für Startups",
+      "Beste KI für Startup-Gründer",
+      "Open-Source-KI für Gründer",
+      "Selbst gehostete KI für Startups",
+      "KI-Stabschef für Startups",
+      "KI zur Gründer-Kalenderverwaltung",
+      "Notion-KI für Startup-Abläufe",
+      "Gmail-Automatisierung für Gründer"
+    ],
+    "intro": "Startup-Gründer tragen alle Hüte gleichzeitig. Eine Umfrage von First Round Capital ergab, dass 72 % der Gründer das Zeitmanagement als ihre größte Herausforderung nennen, wobei der durchschnittliche Gründer täglich zwischen mehr als 12 Tools wechselt. harijiPA fungiert als Ihr KI-Stabschef und verwaltet proaktiv die Investorenkommunikation, die Hiring-Pipelines, die Team-Updates und den operativen Overhead, der mit Ihrem Unternehmen wächst, sodass Sie sich auf die Entscheidungen konzentrieren können, die nur Sie treffen können.",
+    "painPoints": [
+      "Investoren-Updates erfordern das manuelle Sammeln von Metriken aus mehreren Dashboards und Tools.",
+      "E-Mail-Posteingangsüberlastung mit Hunderten von täglichen Nachrichten von Kandidaten, Investoren, Kunden und Partnern.",
+      "Die Verwaltung der Hiring-Pipeline über LinkedIn, E-Mail und Kalender ist zeitaufwändig und fehleranfällig.",
+      "Die Teamausrichtung leidet, wenn Updates und Entscheidungen über Slack, E-Mail und Besprechungen verstreut sind."
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automatisierte Investoren-Updates",
+        "description": "harijiPA kompiliert wichtige Kennzahlen, Meilensteine und Highlights aus Ihren Tools zu ausgefeilten Investoren-Update-Entwürfen. Überprüfen, anpassen und senden Sie sie direkt über Gmail nach Ihrem bevorzugten Zeitplan."
+      },
+      {
+        "title": "Intelligente E-Mail-Triage",
+        "description": "harijiPA liest jede eingehende E-Mail, kategorisiert sie nach Priorität (Investor, Kunde, Hiring, operativ), entwirft Antworten für Routine-Nachrichten und stellt sicher, dass Elemente mit hoher Priorität sofort angezeigt werden."
+      },
+      {
+        "title": "Koordination der Hiring-Pipeline",
+        "description": "harijiPA verfolgt Kandidaten über Gmail und Google Calendar, plant Vorstellungsgespräche automatisch, sendet Follow-up-Erinnerungen und hält Ihren Hiring-Tracker in Notion oder Google Sheets auf dem neuesten Stand."
+      },
+      {
+        "title": "Automatisierung der Teamsynchronisierung",
+        "description": "Morgenbriefings mit wichtigen Updates aus Slack-Kanälen, bevorstehenden Besprechungen und ausstehenden Entscheidungen werden zugestellt, bevor Sie Ihren Laptop öffnen. harijiPA stellt sicher, dass nichts durchrutscht."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Wie hilft harijiPA Gründern, Zeit bei den Beziehungen zu Investoren zu sparen?",
+        "answer": "harijiPA sammelt automatisch Daten aus Ihren verbundenen Tools, entwirft Investoren-Update-E-Mails in Ihrer Stimme und kann sie für die Zustellung planen. Was normalerweise 2-3 Stunden pro Monat dauert, wird zu einem schnellen Überprüfungs- und Versandprozess."
+      },
+      {
+        "question": "Ist harijiPA sicher genug für sensible Startup-Daten?",
+        "answer": "harijiPA ist open source (MIT). Als Unternehmen können Sie harijiPA unter der MIT-Lizenz selbst hosten und auf Ihrer eigenen Infrastruktur bereitstellen, um die vollständige Datenhoheit zu gewährleisten. Es werden niemals Daten an Dritte weitergegeben oder für das Modelltraining verwendet."
+      },
+      {
+        "question": "Kann harijiPA meinen Kalender als Gründer verwalten?",
+        "answer": "Ja. harijiPA integriert sich in Google Calendar, um Ihren Zeitplan zu optimieren, Fokuszeiten zu blockieren, Meeting-Briefings vorzubereiten und über mehrere Kalender hinweg zu koordinieren. Es schlägt proaktiv Zeitplananpassungen vor, wenn Konflikte auftreten."
+      },
+      {
+        "question": "Welcher KI-Assistent ist der beste für Startup-Gründer?",
+        "answer": "Einer, der Terminplanung und E-Mail-Verwaltung übernimmt, nicht nur chattet. harijiPA sortiert Ihr Postfach, entwirft Antworten und Investoren-Updates, findet Termine in Ihrem Kalender und schickt Ihnen ein tägliches Briefing. harijiPA arbeitet mit Gmail, Google Kalender, Slack, Notion und GitHub, sodass ein Assistent die Tools abdeckt, in denen Gründer leben."
+      }
+    ]
+  },
+  "students": {
+    "title": "KI-Assistent für Studierende",
+    "role": "Studierende",
+    "metaTitle": "KI-Assistent für Studierende: Fristen, Lernzeit und Fokus",
+    "metaDescription": "Keine verpasste Abgabe mehr. harijiPA behält Fristen im Blick, ordnet Ihre Recherchenotizen und blockt feste Lernzeiten im Kalender für mehr Fokus.",
+    "keywords": [
+      "KI-Assistent für Studierende",
+      "Tool für Studentenproduktivität",
+      "KI für akademisches Aufgabenmanagement",
+      "KI für Lernplaner",
+      "Automatisierung zur Aufgabenverfolgung",
+      "KI für Hausaufgaben",
+      "Tool für Hochschulproduktivität",
+      "KI für Universitätsstudierende",
+      "KI-Tool für Studentenrecherche",
+      "Fristen-Tracker für Studierende",
+      "Beste KI für Studierende",
+      "KI-Lernplaner",
+      "KI für Hochschulaufgabenmanagement",
+      "Automatisierung des Studenten-Workflows",
+      "KI für akademische Produktivität"
+    ],
+    "intro": "Studierende jonglieren mit Kursen, Recherchen, außerschulischen Aktivitäten und sozialen Verpflichtungen mit begrenzter Zeit und kognitiver Bandbreite. Studien der National Survey of Student Engagement zeigen, dass effektives Zeitmanagement der stärkste Prädiktor für akademischen Erfolg ist. harijiPA hilft Studierenden, ihr akademisches Leben zu organisieren, indem es Aufgaben verwaltet, Lernsessions plant, Fristen verfolgt und relevante Recherchen aufzeigt. Es fungiert als persönlicher akademischer Assistent, der alles im Griff behält.",
+    "painPoints": [
+      "Aufgabenfristen sind über Lehrpläne, E-Mails und Lernmanagementsysteme verstreut.",
+      "Recherchematerial sammelt sich ohne Organisation an, was das Schreiben von Arbeiten ineffizient macht.",
+      "Die Planung von Lernplänen ist reaktiv statt proaktiv, was zu Last-Minute-Paukerei führt."
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Fristenverfolgung und Erinnerungen",
+        "description": "harijiPA überwacht Ihr Gmail auf Aufgabenbenachrichtigungen, erstellt Aufgaben in Todoist mit Fristen und sendet proaktive Erinnerungen mit ausreichend Vorlaufzeit für qualitativ hochwertige Arbeit."
+      },
+      {
+        "title": "Organisation von Recherchen",
+        "description": "harijiPA verwendet die Perplexity-Integration für Rechercheanfragen, organisiert Ergebnisse in Notion oder Google Docs und hilft Ihnen beim Erstellen strukturierter Gliederungen für Arbeiten und Projekte."
+      },
+      {
+        "title": "Intelligente Lernplanung",
+        "description": "harijiPA analysiert Ihren Google Calendar auf freie Blöcke, plant fokussierte Lernsessions um Ihre Kurse und Verpflichtungen herum und passt sich an, wenn sich Fristen verschieben."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Gibt es eine kostenlose Möglichkeit für Studierende, harijiPA zu nutzen?",
+        "answer": "Die gehostete Version von harijiPA ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat. Wer harijiPA kostenlos nutzen möchte, kann es für persönliche oder kommerzielle Zwecke selbst hosten (zzgl. eigener Modell-API-Kosten) und behält so die vollständige Kontrolle über die eigenen Daten."
+      },
+      {
+        "question": "Kann harijiPA bei wissenschaftlichen Arbeiten helfen?",
+        "answer": "harijiPA integriert sich in Perplexity für KI-gestützte Recherche, organisiert Ergebnisse in Notion oder Google Docs und hilft bei der Strukturierung Ihrer Arbeit. Es verwaltet die Logistik der Recherche, sodass Sie sich auf Analyse und Schreiben konzentrieren können."
+      }
+    ]
+  },
+  "remote-workers": {
+    "title": "KI-Assistent für Remote-Mitarbeiter",
+    "role": "Remote-Mitarbeiter",
+    "metaTitle": "KI-Assistent für Remote-Arbeit: Slack und E-Mail vereint",
+    "metaDescription": "Über Zeitzonen hinweg informiert, ohne in Slack zu leben. harijiPA bündelt Ihre Nachrichten, schreibt Status-Updates und hält Unwichtiges zurück.",
+    "keywords": [
+      "KI-Assistent für Remote-Mitarbeiter",
+      "Remote-Arbeitsproduktivität",
+      "KI für asynchrone Kommunikation",
+      "Tool für Remote-Teamzusammenarbeit",
+      "Assistent für die Arbeit von zu Hause aus",
+      "KI für Remote-Arbeit",
+      "Tool für die Produktivität verteilter Teams",
+      "KI für Remote-Teams",
+      "Automatisierung asynchroner Updates",
+      "KI für die Produktivität bei der Arbeit von zu Hause aus",
+      "Beste KI für Remote-Mitarbeiter",
+      "Slack-Automatisierung für Remote-Teams",
+      "KI für die Planung von Besprechungen über Zeitzonen hinweg",
+      "Tool zur Statusaktualisierung für Remote-Mitarbeiter",
+      "KI für die Benachrichtigungsverwaltung für Remote-Arbeit"
+    ],
+    "intro": "Remote-Mitarbeiter stehen vor einem einzigartigen Paradoxon: mehr Flexibilität, aber mehr Fragmentierung. Der Buffer State of Remote Work Report 2024 ergab, dass 23 % der Remote-Mitarbeiter mit Einsamkeit zu kämpfen haben und 21 % Kommunikationsherausforderungen als ihr größtes Hindernis nennen. Der durchschnittliche Remote-Mitarbeiter checkt im Laufe des Tages mehr als 8 Tools. harijiPA schließt die Lücken, indem es die Kommunikation zentralisiert, Statusaktualisierungen automatisiert und sicherstellt, dass nichts über Zeitzonen und Tool-Silos hinweg verloren geht.",
+    "painPoints": [
+      "Informationssilos über Slack, E-Mail, Notion und Projektmanagement-Tools hinweg machen den Kontextwechsel anstrengend.",
+      "Asynchrone Kommunikationslücken führen zu verpassten Nachrichten und verzögerten Antworten über Zeitzonen hinweg.",
+      "Die Aufrechterhaltung der Sichtbarkeit mit verteilten Teams erfordert ständige manuelle Statusaktualisierungen.",
+      "Die Grenzen zwischen Arbeit und Privatleben verschwimmen, wenn rund um die Uhr Benachrichtigungen von globalen Teammitgliedern eingehen."
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Vereinheitlichte Kommunikationszentrale",
+        "description": "harijiPA überwacht Slack, Gmail und Microsoft Teams auf wichtige Nachrichten, konsolidiert sie zu prioritätsgeordneten Zusammenfassungen und stellt sicher, dass Sie keine kritischen asynchronen Updates verpassen."
+      },
+      {
+        "title": "Automatisierte Statusaktualisierungen",
+        "description": "harijiPA verfolgt Ihre erledigte Arbeit über verschiedene Tools hinweg und postet Zusammenfassungen zum Tagesende in Slack oder versendet sie per E-Mail. Ihr Team bleibt informiert, ohne dass Sie manuelle Updates schreiben müssen."
+      },
+      {
+        "title": "Intelligente Benachrichtigungsverwaltung",
+        "description": "harijiPA lernt Ihren Arbeitszeitplan, bündelt nicht dringende Benachrichtigungen und zeigt nur zeitkritische Elemente während der Fokuszeiten an. Es respektiert Ihre Grenzen und hält Sie gleichzeitig auf dem Laufenden."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Wie hilft harijiPA bei der asynchronen Kommunikation?",
+        "answer": "harijiPA überwacht kontinuierlich Ihre Slack-Kanäle, E-Mails und andere Kommunikationstools. Es fasst verpasste Konversationen zusammen, hebt Elemente hervor, die Ihre Antwort benötigen, und kann Antworten für Routine-Nachrichten entwerfen, sodass Sie ohne ständige Überwachung auf dem Laufenden bleiben."
+      },
+      {
+        "question": "Kann harijiPA über verschiedene Zeitzonen hinweg arbeiten?",
+        "answer": "Ja. harijiPA arbeitet rund um die Uhr und versteht Zeitzonenkontexte. Es plant Besprechungen unter Berücksichtigung der Verfügbarkeit aller Teilnehmer, bündelt Benachrichtigungen entsprechend und liefert Morgenbriefings, die auf Ihre lokale Zeit zugeschnitten sind."
+      }
+    ]
+  },
+  "freelancers": {
+    "title": "KI-Assistent für Freelancer",
+    "role": "Freelancer",
+    "metaTitle": "KI-Assistent für Freelancer: Kunden, Projekte und Rechnungen",
+    "metaDescription": "Ihre Zeit gehört der Kundenarbeit, nicht der Verwaltung. harijiPA managt Kundenmails, plant Calls, verfolgt Aufgaben und erinnert an offene Rechnungen.",
+    "keywords": [
+      "KI-Assistent für Freelancer",
+      "Tool zur Steigerung der Freelancer-Produktivität",
+      "Automatisierung des Kundenmanagements",
+      "KI für Freelancer-Workflow",
+      "Automatisierung von Solo-Unternehmen",
+      "KI für Freelancer-Rechnungen",
+      "Automatisierung der Kundenabrechnung",
+      "KI für die E-Mail-Verwaltung für Freelancer",
+      "KI für das Freelancer-Kundenmanagement",
+      "Automatisierung der Rechnungsnachverfolgung",
+      "Beste KI für Freelancer",
+      "Freelancer-Planungstool",
+      "KI für Erinnerungen an überfällige Zahlungen",
+      "Gmail-Automatisierung für Freelancer",
+      "KI für die Projektverfolgung für Freelancer"
+    ],
+    "intro": "Freelancer sind gleichzeitig CEO, Buchhalter, Projektmanager und Einzelbeitragende. Die Upwork-Studie Freelance Forward 2024 ergab, dass Freelancer 33 % ihrer Arbeitszeit mit nicht abrechenbaren administrativen Aufgaben verbringen, darunter Kundenkommunikation, Rechnungsstellung und Projektmanagement. harijiPA kümmert sich um die geschäftliche Seite des Freelancings, sodass Sie abrechenbare Stunden maximieren und außergewöhnliche Arbeit für Kunden leisten können.",
+    "painPoints": [
+      "Kunden-E-Mails und Slack-Nachrichten erfordern sofortige Antworten über mehrere Projekte gleichzeitig.",
+      "Die Nachverfolgung von Rechnungen und die Zahlungsverfolgung sind mühsam, aber entscheidend für den Cashflow.",
+      "Die Planung von Kundenbesprechungen über mehrere Kalender und Zeitzonen hinweg ist ein ständiges Jonglieren.",
+      "Die Verfolgung des Projektstatus bei Kunden entbehrt einer einheitlichen Ansicht."
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Kundenkommunikationsmanagement",
+        "description": "harijiPA sortiert Kunden-E-Mails nach Projekt und Dringlichkeit, entwirft professionelle Antworten für Routineanfragen und stellt sicher, dass keine Kunden-Nachricht unbeantwortet bleibt, die über Ihre Antwort-SLA hinausgeht."
+      },
+      {
+        "title": "Projekt- und Aufgabenorchestrierung",
+        "description": "harijiPA erstellt und verwaltet Aufgaben in Todoist oder Asana für jedes Kundenprojekt, verfolgt Fristen und sendet Ihnen proaktive Erinnerungen, bevor Liefergegenstände fällig sind."
+      },
+      {
+        "title": "Planungsautomatisierung",
+        "description": "harijiPA verwaltet Ihren Google Calendar über alle Kundenaufträge hinweg, schlägt automatisch Besprechungszeiten vor und blockiert Fokuszeiten für konzentrierte Arbeit an Liefergegenständen."
+      },
+      {
+        "title": "Rechnungs- und Follow-up-Verfolgung",
+        "description": "harijiPA verfolgt gesendete Rechnungen über Gmail, erinnert Sie an unbezahlte Rechnungen und entwirft höfliche Follow-up-E-Mails für überfällige Zahlungen, sodass Sie den Cashflow ohne unangenehme Gespräche aufrechterhalten."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Kann harijiPA mehrere Kundenprojekte gleichzeitig verwalten?",
+        "answer": "Ja. harijiPA organisiert die Arbeit nach Kunde und Projekt, verfolgt Fristen über alle Aufträge hinweg und stellt sicher, dass nichts durchrutscht. Es bietet eine einheitliche Ansicht aller Ihrer aktiven Projekte, unabhängig davon, welche Tools die einzelnen Kunden verwenden."
+      },
+      {
+        "question": "Wie hilft harijiPA Freelancern, schneller bezahlt zu werden?",
+        "answer": "harijiPA verfolgt den Rechnungsstatus über Gmail, identifiziert überfällige Zahlungen und entwirft professionelle Follow-up-E-Mails zur Überprüfung. Es automatisiert den mühsamen Zahlungsverfolgungsprozess, sodass Sie sich auf die Kundenarbeit konzentrieren können."
+      }
+    ]
+  },
+  "entrepreneurs": {
+    "title": "KI-Assistent für Unternehmer",
+    "role": "Unternehmer",
+    "metaTitle": "KI-Assistent für Unternehmer: E-Mail, CRM und Teamabläufe",
+    "metaDescription": "Führen Sie die Firma, ohne im Postfach zu versinken. harijiPA priorisiert E-Mails, pflegt Ihr CRM, automatisiert Teamroutinen und brieft Sie vor Entscheidungen.",
+    "keywords": [
+      "KI-Assistent für Unternehmer",
+      "KI für Geschäftsautomatisierung",
+      "Unternehmerproduktivität",
+      "KI-Tool für kleine Unternehmen",
+      "Automatisierung von Geschäftsworkflows",
+      "KI für Kleinunternehmer",
+      "KI für das Zeitmanagement von Unternehmern",
+      "Automatisierung von Startup-Abläufen",
+      "KI-Tool für Geschäftsabläufe",
+      "KI für das Wachstum eines Unternehmens",
+      "Automatisierung von Unternehmer-E-Mails",
+      "Beste KI für Unternehmer",
+      "Automatisierung der Kunden-Nachverfolgung",
+      "KI-Assistent für die Skalierung von Unternehmen",
+      "KI-Stabschef für Gründer"
+    ],
+    "intro": "Unternehmer müssen sich schnell bewegen und gleichzeitig eine ständig wachsende Liste operativer Verantwortlichkeiten verwalten. Die Forschung der Harvard Business Review zeigt, dass Unternehmer, die operative Aufgaben effektiv delegieren und automatisieren, mit dreifacher Wahrscheinlichkeit erfolgreich skalieren. harijiPA dient als Ihr KI-Betriebsleiter und kümmert sich um die E-Mail-Triage, die Kunden-Nachverfolgung, die Teamkoordination und die tägliche administrative Last, damit Sie sich auf Wachstum und Strategie konzentrieren können.",
+    "painPoints": [
+      "Operative Aufgaben expandieren schneller als das Team, wodurch Engpässe auf Gründerebene entstehen.",
+      "Kundenbeziehungen leiden, wenn Nachverfolgungen durch die Flut des Posteingangs rutschen.",
+      "Die Teamkoordination über Slack, E-Mail und Projekttools hinweg erfordert ständige Aufmerksamkeit.",
+      "Die Entscheidungsfindung verlangsamt sich, wenn Informationen über ein Dutzend verschiedener Tools verstreut sind."
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Intelligente E-Mail- und CRM-Verwaltung",
+        "description": "harijiPA sortiert Ihren Posteingang, identifiziert E-Mails von Kunden und Partnern, entwirft Antworten und stellt sicher, dass Nachverfolgungen planmäßig erfolgen. Es verbindet sich mit HubSpot, um Ihr CRM automatisch auf dem neuesten Stand zu halten."
+      },
+      {
+        "title": "Automatisierung des Team-Betriebs",
+        "description": "harijiPA überwacht Slack-Kanäle und Linear-Boards, deckt Blocker auf, kompiliert Teamstatusberichte und stellt sicher, dass Aktionspunkte aus Besprechungen verfolgt und abgeschlossen werden."
+      },
+      {
+        "title": "Entscheidungsintelligenz",
+        "description": "harijiPA aggregiert Daten aus Ihren verbundenen Tools zu täglichen Briefings, hebt Anomalien hervor und zeigt die Informationen an, die Sie benötigen, um schnelle, fundierte Entscheidungen zu treffen."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Wie unterscheidet sich harijiPA von einem virtuellen Assistenten?",
+        "answer": "Im Gegensatz zu menschlichen virtuellen Assistenten arbeitet harijiPA rund um die Uhr ohne Wartezeit, integriert sich direkt in Ihre Tools und lernt Ihre Vorlieben im Laufe der Zeit durch graphenbasiertes Gedächtnis. Es erledigt Aufgaben sofort und skaliert ohne Einstellungsaufwand."
+      },
+      {
+        "question": "Kann harijiPA bei der Verwaltung von Kundenbeziehungen helfen?",
+        "answer": "Ja. harijiPA integriert sich in HubSpot und Gmail, um die Kundenkommunikation zu verfolgen, rechtzeitige Nachverfolgungen sicherzustellen und wichtige Kundeninteraktionen zu kennzeichnen. Es hilft Ihnen, starke Beziehungen aufrechtzuerhalten, auch wenn Ihr Kundenstamm wächst."
+      }
+    ]
+  },
+  "marketers": {
+    "title": "KI-Assistent für Marketer",
+    "role": "Marketer",
+    "metaTitle": "KI-Assistent für Marketer: Reports, Social und Content",
+    "metaDescription": "Schluss mit manuell gesammelten Kampagnenzahlen. harijiPA erstellt Kampagnenreports, beobachtet Social-Media-Erwähnungen, steuert Freigaben und pflegt Leads.",
+    "keywords": [
+      "KI-Assistent für Marketer",
+      "KI für Marketingautomatisierung",
+      "Assistent für Content-Marketing",
+      "Automatisierung von Social Media",
+      "Tool zur Steigerung der Marketingproduktivität"
+    ],
+    "intro": "Moderne Marketer verwalten laut dem Marketing Technology Landscape-Bericht von ChiefMartec durchschnittlich 12 verschiedene Tools, von E-Mail-Plattformen und Social-Media-Planern bis hin zu Analyse-Dashboards und CRMs. Der operative Aufwand für die Verwaltung kanalübergreifender Kampagnen lässt wenig Zeit für kreative Strategien. harijiPA verbindet Ihren Marketing-Stack, automatisiert die Berichterstellung und verwaltet die taktische Ausführung, damit Sie sich auf Kampagnen konzentrieren können, die das Wachstum vorantreiben.",
+    "painPoints": [
+      "Kanalübergreifende Kampagnenberichte erfordern das manuelle Abrufen von Daten aus mehreren Analyseplattformen.",
+      "Das Social-Media-Management über Twitter, LinkedIn, Instagram und Reddit fragmentiert die Aufmerksamkeit.",
+      "Die Koordination des Content-Kalenders zwischen Autoren, Designern und Stakeholdern ist chaotisch.",
+      "Die Nachverfolgungszeitpunkte für Leads sind entscheidend, werden aber oft durch die Überlastung des Posteingangs verzögert."
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automatisierte Kampagnenberichte",
+        "description": "harijiPA ruft Leistungsdaten von PostHog und verbundenen Tools ab, kompiliert wöchentliche Kampagnenberichte und verteilt sie über Slack oder Gmail. Verbringen Sie Minuten mit der Überprüfung, anstatt Stunden mit der Erstellung von Berichten."
+      },
+      {
+        "title": "Social-Media-Überwachung",
+        "description": "harijiPA überwacht Twitter, LinkedIn, Reddit und HackerNews auf Markenerwähnungen, Branchentrends und Wettbewerberaktivitäten. Es zeigt umsetzbare Erkenntnisse auf und entwirft Antwortvorschläge."
+      },
+      {
+        "title": "Content-Workflow-Management",
+        "description": "harijiPA verfolgt die Content-Pipeline in Notion oder Asana, sendet Erinnerungen für bevorstehende Fristen, koordiniert Überprüfungszyklen und stellt sicher, dass Ihr Content-Kalender im Zeitplan bleibt."
+      },
+      {
+        "title": "Automatisierung der Lead-Nurture",
+        "description": "harijiPA überwacht Gmail auf eingehende Leads, kategorisiert sie nach Quelle und Absicht, entwirft personalisierte Antworten und stellt sicher, dass Nachverfolgungen innerhalb Ihrer Zielantwortzeit über HubSpot erfolgen."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Kann harijiPA meine Marketingautomatisierungsplattform ersetzen?",
+        "answer": "harijiPA ergänzt Ihren bestehenden Marketing-Stack, anstatt ihn zu ersetzen. Es fungiert als intelligente Orchestrierungsschicht, die Ihre Tools verbindet, den Datenfluss automatisiert und den operativen Aufwand für die Verwaltung mehrerer Marketingkanäle bewältigt."
+      },
+      {
+        "question": "Wie hilft harijiPA bei der Social-Media-Verwaltung?",
+        "answer": "harijiPA überwacht Ihre Social-Media-Kanäle auf Erwähnungen und Trends, deckt Engagement-Möglichkeiten auf und entwirft Antworten. Es integriert sich in Twitter, LinkedIn, Instagram und Reddit, um Ihnen einen einheitlichen Überblick über Ihre Social-Media-Präsenz zu geben."
+      },
+      {
+        "question": "Unterstützt harijiPA die Analyseverfolgung?",
+        "answer": "Ja. harijiPA integriert sich in PostHog für Produktanalysen und kann Daten von verbundenen Tools abrufen, um Marketingberichte zu erstellen. Es automatisiert den Berichterstellungsprozess, sodass Sie mehr Zeit mit Strategie und weniger mit Datenerfassung verbringen."
+      }
+    ]
+  },
+  "content-creators": {
+    "title": "KI-Assistent für Content-Ersteller",
+    "role": "Content-Ersteller",
+    "metaTitle": "KI-Assistent für Creator: Content-Planung und Engagement",
+    "metaDescription": "Aus Recherche werden Content-Ideen, und Sie behalten Reaktionen auf allen Plattformen im Blick. harijiPA übernimmt auch E-Mails und Admin. So funktioniert es.",
+    "keywords": [
+      "KI-Assistent für Content-Ersteller",
+      "Workflow zur Content-Erstellung",
+      "KI für die Creator Economy",
+      "Automatisierung der Veröffentlichung",
+      "KI für Content-Kalender",
+      "KI für YouTube-Produktivität",
+      "KI-Assistent für Newsletter",
+      "Workflow-Tool für Podcasts",
+      "Tool zur Steigerung der Produktivität von Content-Erstellern",
+      "KI für die Content-Planung",
+      "Automatisierung von Social-Media-Inhalten",
+      "Beste KI für Content-Ersteller",
+      "KI-Tool für Content-Recherche",
+      "Automatisierung des Creator-Workflows",
+      "KI für Publikumsbindung"
+    ],
+    "intro": "Content-Ersteller sind Medienunternehmen in Eigenregie. Egal, ob Sie Newsletter, YouTube-Videos, Podcasts oder Social-Media-Inhalte veröffentlichen, die operativen Anforderungen an Planung, Recherche, Publikumsbindung und plattformübergreifende Verbreitung verbrauchen Zeit, die für die Erstellung aufgewendet werden sollte. Die Creator Economy übersteigt mittlerweile weltweit 250 Milliarden US-Dollar, doch den meisten Erstellern fehlt die operative Unterstützung, die traditionelle Medienteams bieten. harijiPA füllt diese Lücke als Ihr KI-Produktionsassistent.",
+    "painPoints": [
+      "Recherche und Ideenfindung verschlingen Stunden, bevor die Content-Erstellung überhaupt beginnt.",
+      "Die plattformübergreifende Veröffentlichung und Planung über Social-Media-Kanäle hinweg ist repetitiv und fehleranfällig.",
+      "Die Verfolgung der Publikumsbindung über Twitter, LinkedIn, Instagram und Reddit entbehrt eines einheitlichen Dashboards.",
+      "Geschäftliche Abläufe wie Sponsoring-E-Mails, Rechnungsstellung und Kooperationsanfragen häufen sich."
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Recherche- und Ideenfindungspipeline",
+        "description": "harijiPA verwendet Perplexity- und HackerNews-Integrationen, um Trendthemen aufzudecken, Recherche-Briefings zu erstellen und Ideen in Notion zu organisieren. Beginnen Sie jede Content-Session mit einem strukturierten Briefing anstelle einer leeren Seite."
+      },
+      {
+        "title": "Plattformübergreifende Verfolgung der Publikumsbindung",
+        "description": "harijiPA überwacht Twitter, LinkedIn, Reddit und Instagram auf Kommentare, Erwähnungen und Engagement-Muster. Es zeigt die Konversationen auf, an denen es sich zu beteiligen lohnt, und entwirft Antwortvorschläge."
+      },
+      {
+        "title": "Automatisierung von Geschäftsabläufen",
+        "description": "harijiPA sortiert Ihr Gmail nach Sponsoring-Anfragen, Kooperationsanfragen und geschäftlichen E-Mails. Es entwirft professionelle Antworten, verfolgt Verhandlungen und stellt sicher, dass keine Chance durchrutscht."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Kann harijiPA mir helfen, schneller Inhalte zu erstellen?",
+        "answer": "harijiPA beschleunigt den Content-Erstellungsprozess, indem es die Recherche automatisiert, Ideen organisiert und den operativen Overhead rund um die Veröffentlichung verwaltet. Es kümmert sich um die Logistik, damit Sie sich auf die kreative Arbeit konzent"
+      },
+      {
+        "question": "How does harijiPA track engagement across platforms?",
+        "answer": "harijiPA integrates with Twitter, LinkedIn, Instagram, and Reddit to monitor mentions, comments, and engagement metrics. It consolidates cross-platform data into unified summaries and surfaces the interactions that matter most."
+      }
+    ]
+  },
+  "data-scientists": {
+    "title": "AI Assistant for Data Scientists",
+    "role": "Data Scientists",
+    "metaTitle": "KI-Assistent für Data Scientists: Reports und Recherche",
+    "metaDescription": "Schützen Sie Ihre Modellierungszeit vor Statusanfragen. harijiPA entwirft Stakeholder-Reports, ordnet Recherchen und Notizen und koordiniert mit anderen Teams.",
+    "keywords": [
+      "AI assistant for data scientists",
+      "data science productivity",
+      "ML workflow automation",
+      "data team collaboration",
+      "data science operations",
+      "AI for experiment documentation",
+      "GitHub AI for data scientists",
+      "Notion AI for ML projects",
+      "data scientist workflow tool",
+      "best AI for data scientists",
+      "open source AI for data science",
+      "AI for stakeholder reporting in data science",
+      "Perplexity AI for research tracking",
+      "data science team coordination tool",
+      "AI for literature review automation"
+    ],
+    "intro": "Data scientists spend an estimated 45% of their time on data preparation and operational tasks according to Anaconda's State of Data Science report, leaving insufficient time for modeling and analysis. Between managing stakeholder expectations, documenting experiments, coordinating with engineering teams, and presenting findings, the operational burden is substantial. harijiPA automates the non-analytical aspects of data science work so you can focus on extracting insights.",
+    "painPoints": [
+      "Stakeholder reporting requires translating technical results into business language repeatedly",
+      "Experiment documentation falls behind as the pace of iteration increases",
+      "Coordination with engineering teams on deployment and data pipeline issues creates bottlenecks",
+      "Research paper tracking and literature reviews are time-intensive but essential"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automated Stakeholder Reports",
+        "description": "harijiPA compiles experiment results from your documentation in Notion, translates technical findings into business-friendly summaries, and delivers them to stakeholders via Slack or Gmail on your schedule."
+      },
+      {
+        "title": "Research Organization",
+        "description": "harijiPA uses Perplexity and DeepWiki to track relevant papers and industry developments. It organizes findings in Notion and alerts you to new research in your focus areas."
+      },
+      {
+        "title": "Cross-Team Coordination",
+        "description": "harijiPA monitors Slack and Linear for data pipeline issues, engineering requests, and deployment updates. It ensures you stay connected with engineering teams without constant channel monitoring."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA integrate with data science tools like Jupyter or MLflow?",
+        "answer": "harijiPA focuses on the operational layer around data science work: communication, documentation, reporting, and coordination. It integrates with GitHub for code management and Notion for documentation. Custom MCP integrations can extend harijiPA to connect with specialized data science tools."
+      },
+      {
+        "question": "How does harijiPA help with research organization?",
+        "answer": "harijiPA uses Perplexity for AI-powered research and DeepWiki for documentation discovery. It organizes findings in Notion, creates structured reading lists, and alerts you to new relevant publications in your research areas."
+      }
+    ]
+  },
+  "project-managers": {
+    "title": "AI Assistant for Project Managers",
+    "role": "Project Managers",
+    "metaTitle": "KI-Assistent für Projektmanager: Statusberichte und Risiken",
+    "metaDescription": "Erkennen Sie, welches Projekt hakt, bevor das Meeting beginnt. harijiPA schreibt Statusberichte aus Asana und Linear, meldet Risiken und verfolgt Meeting-To-dos.",
+    "keywords": [
+      "AI assistant for project managers",
+      "project management automation",
+      "status report automation",
+      "team coordination AI",
+      "project tracking automation",
+      "AI for PMs",
+      "project manager productivity tool",
+      "Asana AI automation",
+      "AI alternative to ClickUp AI",
+      "stakeholder reporting AI tool",
+      "best AI for project managers",
+      "project risk monitoring AI",
+      "meeting action item tracking AI",
+      "distributed team coordination AI",
+      "project status update automation"
+    ],
+    "intro": "Project managers are the glue that holds teams together, but the PMI Pulse of the Profession report consistently shows that PMs spend over 50% of their time on communication and administrative tasks rather than strategic project oversight. Tracking deliverables across Asana, Linear, or ClickUp while managing stakeholder emails and scheduling meetings creates a coordination tax that scales with every new project. harijiPA automates the operational layer of project management.",
+    "painPoints": [
+      "Status report generation requires pulling data from multiple project tools every week",
+      "Stakeholder communication across email and Slack channels demands constant attention",
+      "Risk identification depends on manually monitoring project boards for blockers and delays",
+      "Meeting scheduling and follow-up tracking across distributed teams is time-consuming"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automated Status Reports",
+        "description": "harijiPA pulls task completion data from Asana, Linear, or ClickUp, compiles project health summaries, and distributes them via Slack or email. Weekly reports that took hours now take minutes to review."
+      },
+      {
+        "title": "Proactive Risk Monitoring",
+        "description": "harijiPA monitors your project boards for overdue tasks, blocked items, and scope changes. It alerts you to potential risks before they escalate and suggests mitigation actions."
+      },
+      {
+        "title": "Meeting & Action Item Management",
+        "description": "harijiPA prepares meeting agendas from open items, tracks action items captured during meetings, and follows up with assignees to ensure commitments are kept."
+      },
+      {
+        "title": "Stakeholder Communication",
+        "description": "harijiPA drafts stakeholder updates, routes information to the right channels, and ensures decision-makers have the context they need without you manually crafting every message."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Does harijiPA replace Asana, Linear, or ClickUp?",
+        "answer": "No. harijiPA works alongside your existing project management tools as an intelligent automation layer. It pulls data from these tools, automates reporting, monitors for risks, and handles communication so you can focus on strategic project decisions."
+      },
+      {
+        "question": "How does harijiPA handle projects across multiple tools?",
+        "answer": "harijiPA integrates with Asana, Linear, ClickUp, Trello, and other project tools simultaneously. It provides a unified view of project health across tools and automates cross-tool workflows like creating tasks from email or Slack messages."
+      },
+      {
+        "question": "Can harijiPA help with distributed team coordination?",
+        "answer": "Yes. harijiPA understands time zones, monitors async communication channels, ensures handoffs between team members are smooth, and compiles updates that keep distributed teams aligned regardless of geography."
+      }
+    ]
+  },
+  "engineering-managers": {
+    "title": "AI Assistant for Engineering Managers",
+    "role": "Engineering Managers",
+    "metaTitle": "KI-Assistent für Engineering Manager: Sprints und 1:1s",
+    "metaDescription": "Gehen Sie mit Kontext in jedes 1:1. harijiPA fasst den Sprintfortschritt aus GitHub und Linear zusammen, bereitet 1:1s vor und verfolgt Blocker. So funktioniert es.",
+    "keywords": [
+      "AI assistant for engineering managers",
+      "engineering management automation",
+      "sprint reporting AI",
+      "team velocity tracking",
+      "engineering leadership tool",
+      "AI for 1:1 preparation",
+      "GitHub AI for engineering managers",
+      "Linear sprint analytics AI",
+      "engineering manager productivity tool",
+      "best AI for engineering managers",
+      "open source AI for engineering leadership",
+      "AI for PR cycle time tracking",
+      "self-hosted AI for engineering teams",
+      "Slack automation for engineering managers",
+      "AI for cross-team dependency tracking"
+    ],
+    "intro": "Engineering managers balance technical leadership with people management, and the split rarely favors deep work. A Jellyfish State of Engineering Management report found that EMs spend an average of 22 hours per week in meetings and communications. Keeping pulse on team health, sprint velocity, PR review times, and cross-team dependencies while preparing for 1:1s and stakeholder meetings creates a constant operational burden. harijiPA automates the data gathering and reporting so you can focus on unblocking your team.",
+    "painPoints": [
+      "Sprint retrospective and velocity reporting requires manually aggregating data from Linear and GitHub",
+      "Preparing for 1:1s means reviewing each report's recent PRs, tickets, and Slack activity",
+      "Cross-team dependency tracking and escalation management consume hours of coordination",
+      "Balancing technical context with management responsibilities leads to shallow engagement with both"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Sprint Analytics & Reporting",
+        "description": "harijiPA aggregates sprint data from Linear and GitHub, including velocity trends, PR cycle times, and completion rates. It generates formatted reports for stakeholders and identifies patterns worth discussing in retros."
+      },
+      {
+        "title": "1:1 Preparation",
+        "description": "Before each 1:1, harijiPA compiles a briefing with the team member's recent PRs, completed tickets, open blockers, and any Slack discussions where they were mentioned. Walk into every 1:1 prepared."
+      },
+      {
+        "title": "Dependency & Escalation Tracking",
+        "description": "harijiPA monitors Linear and Slack for cross-team blockers, flags dependencies at risk, and helps you escalate issues before they impact delivery timelines."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How does harijiPA help with engineering team metrics?",
+        "answer": "harijiPA integrates with GitHub and Linear to track PR cycle times, sprint velocity, ticket completion rates, and deployment frequency. It compiles these metrics into regular reports and highlights trends that need attention."
+      },
+      {
+        "question": "Can harijiPA help me stay technical while managing?",
+        "answer": "Yes. harijiPA summarizes key technical discussions from Slack and GitHub, surfaces important architectural decisions, and helps you maintain technical context without reading every thread. It keeps you informed without requiring constant channel monitoring."
+      }
+    ]
+  },
+  "sales-professionals": {
+    "title": "AI Assistant for Sales Professionals",
+    "role": "Sales Professionals",
+    "metaTitle": "KI-Assistent für Vertriebsprofis: CRM-Pflege und Follow-ups",
+    "metaDescription": "Weniger Zeit für Gesprächsnotizen und Nachfassen. harijiPA hält Ihr CRM aktuell, entwirft Follow-ups und bereitet Kundentermine vor. So funktioniert es.",
+    "keywords": [
+      "AI assistant for sales",
+      "sales automation AI",
+      "CRM automation tool",
+      "sales productivity AI",
+      "deal management automation",
+      "AI for sales follow-up automation",
+      "HubSpot AI automation",
+      "AI for sales call preparation",
+      "sales professional workflow tool",
+      "best AI for sales professionals",
+      "LinkedIn AI for prospect research",
+      "Gmail automation for sales",
+      "AI for pipeline management",
+      "sales activity reporting AI",
+      "Perplexity AI for prospect research"
+    ],
+    "intro": "Sales professionals spend only 28% of their time actually selling according to Salesforce's State of Sales report. The rest goes to CRM data entry, email follow-ups, meeting prep, and administrative tasks. Every minute spent on busywork is a minute not spent building relationships and closing deals. harijiPA automates the operational side of sales so you can focus on what generates revenue: meaningful conversations with prospects and customers.",
+    "painPoints": [
+      "CRM data entry and pipeline updates consume hours that should be spent selling",
+      "Follow-up timing is critical but easy to miss when managing 50+ active opportunities",
+      "Meeting preparation requires manually researching prospects across LinkedIn and company websites",
+      "End-of-day and end-of-week reporting takes time away from pipeline building"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automated CRM & Pipeline Updates",
+        "description": "harijiPA monitors your Gmail for deal-related conversations and automatically logs interactions to HubSpot. It updates deal stages based on email signals and ensures your pipeline is always current."
+      },
+      {
+        "title": "Intelligent Follow-Up Management",
+        "description": "harijiPA tracks every prospect interaction, identifies optimal follow-up timing, drafts personalized follow-up emails, and ensures no deal goes cold due to missed touchpoints."
+      },
+      {
+        "title": "Meeting Preparation Briefs",
+        "description": "Before every sales call, harijiPA compiles prospect research from LinkedIn and Perplexity, recent email history, deal context from HubSpot, and talking points tailored to the opportunity stage."
+      },
+      {
+        "title": "Activity Reporting",
+        "description": "harijiPA automatically compiles your daily and weekly activity metrics from email, calendar, and CRM into formatted reports for managers, eliminating manual reporting overhead."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Does harijiPA integrate with my CRM?",
+        "answer": "harijiPA integrates with HubSpot for CRM management, including logging interactions, updating deal stages, and tracking pipeline metrics. It also connects with Gmail and Google Calendar to capture sales activity automatically."
+      },
+      {
+        "question": "How does harijiPA help with follow-up management?",
+        "answer": "harijiPA tracks all prospect communications, identifies when follow-ups are due based on your sales cadence, drafts personalized emails, and sends you reminders. It ensures consistent outreach without manual tracking."
+      },
+      {
+        "question": "Can harijiPA prepare me for sales calls?",
+        "answer": "Yes. Before every meeting, harijiPA compiles a briefing document with prospect background research, recent interaction history, deal stage context, and suggested talking points. You walk into every call prepared and confident."
+      }
+    ]
+  },
+  "customer-success": {
+    "title": "AI Assistant for Customer Success Managers",
+    "role": "Customer Success Managers",
+    "metaTitle": "KI-Assistent für Customer Success: Renewals und QBRs",
+    "metaDescription": "Gefährdete Accounts erkennen, bevor die Verlängerung ansteht. harijiPA überwacht Kundenzustand per E-Mail und HubSpot, bereitet QBRs vor und plant Check-ins.",
+    "keywords": [
+      "AI assistant for customer success",
+      "customer success automation",
+      "account management AI",
+      "renewal management tool",
+      "CS operations automation",
+      "churn prevention AI",
+      "renewal management AI",
+      "customer success manager productivity tool",
+      "AI for CSMs",
+      "account health monitoring AI",
+      "best AI for customer success",
+      "QBR preparation AI tool",
+      "customer churn risk detection AI",
+      "proactive customer outreach AI",
+      "customer success workflow automation"
+    ],
+    "intro": "Customer success managers own the critical post-sale relationship that determines retention and expansion. Gainsight's 2024 CS report found that CSMs managing 40+ accounts spend more time on operational tasks than strategic conversations. Tracking account health signals across email, support channels, and usage data while managing QBRs and renewals creates a constant juggling act. harijiPA proactively monitors your accounts and surfaces the signals that matter before churn risks materialize.",
+    "painPoints": [
+      "Account health monitoring across email, Slack, and support channels is manually intensive",
+      "Renewal timelines sneak up when managing 40+ accounts with different contract dates",
+      "QBR preparation requires gathering usage data, support history, and success metrics from multiple sources",
+      "Proactive outreach often becomes reactive when operational overhead delays engagement"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Account Health Monitoring",
+        "description": "harijiPA monitors Gmail and Slack for sentiment signals, tracks engagement patterns, and flags at-risk accounts before they escalate. It creates early warning summaries so you can intervene proactively."
+      },
+      {
+        "title": "Renewal & QBR Preparation",
+        "description": "harijiPA tracks renewal dates, compiles account performance data, and prepares QBR presentation materials. It gathers data from HubSpot, Gmail, and Notion to build comprehensive account reviews."
+      },
+      {
+        "title": "Proactive Check-In Scheduling",
+        "description": "harijiPA schedules regular check-ins on Google Calendar, prepares agendas based on recent account activity, and drafts personalized outreach emails to maintain consistent customer engagement."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How does harijiPA identify at-risk accounts?",
+        "answer": "harijiPA monitors email sentiment, response times, support ticket patterns, and engagement frequency across your connected tools. It flags accounts showing early warning signs like decreased communication, negative sentiment, or missed check-ins so you can intervene before churn risks grow."
+      },
+      {
+        "question": "Can harijiPA help with QBR preparation?",
+        "answer": "Yes. harijiPA compiles usage metrics, support history, communication logs, and success milestones from your connected tools into structured QBR documents. It reduces prep time from hours to minutes."
+      }
+    ]
+  },
+  "researchers": {
+    "title": "AI Assistant for Researchers",
+    "role": "Researchers",
+    "metaTitle": "KI-Assistent für Forschende: Literatur, Anträge und Fristen",
+    "metaDescription": "Neue Paper im Blick, ohne Schreibzeit zu verlieren. harijiPA verfolgt Literatur, ordnet Notizen, managt Mails mit Kooperationspartnern und überwacht Antragsfristen.",
+    "keywords": [
+      "AI assistant for researchers",
+      "research workflow automation",
+      "academic productivity AI",
+      "literature review automation",
+      "research collaboration tool"
+    ],
+    "intro": "Researchers face mounting pressure to publish, secure funding, and teach simultaneously. A Nature survey found that 84% of researchers feel the administrative burden of academia has increased over the past decade. Between grant applications, literature tracking, peer review management, and collaboration coordination, the operational load can overshadow the intellectual work that drives discovery. harijiPA helps researchers reclaim time for what matters: advancing knowledge.",
+    "painPoints": [
+      "Literature tracking across journals, preprint servers, and conferences requires constant vigilance",
+      "Collaboration coordination across institutions and time zones relies on email chains",
+      "Grant application deadlines and reporting requirements demand meticulous tracking",
+      "Peer review requests and editorial correspondence compete for limited attention"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Literature Monitoring & Organization",
+        "description": "harijiPA uses Perplexity and DeepWiki to track new publications in your research areas, organizes papers in Notion, and creates structured reading lists with summaries of key findings."
+      },
+      {
+        "title": "Collaboration & Communication Management",
+        "description": "harijiPA triages research-related emails, schedules co-author meetings across time zones via Google Calendar, and maintains shared documentation in Google Docs with the latest project updates."
+      },
+      {
+        "title": "Grant & Deadline Tracking",
+        "description": "harijiPA tracks grant deadlines in Todoist, monitors email for submission confirmations and review notifications, and ensures you never miss a critical academic deadline."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA help with literature reviews?",
+        "answer": "harijiPA uses Perplexity for AI-powered research and DeepWiki for technical documentation. It tracks new publications in your field, organizes papers in Notion, creates structured summaries, and helps you maintain a comprehensive and current understanding of your research landscape."
+      },
+      {
+        "question": "How does harijiPA handle academic collaboration?",
+        "answer": "harijiPA coordinates multi-institution collaborations by managing email communications, scheduling meetings across time zones, maintaining shared documents, and tracking action items from research meetings. It ensures smooth collaboration without constant manual coordination."
+      }
+    ]
+  },
+  "consultants": {
+    "title": "AI Assistant for Consultants",
+    "role": "Consultants",
+    "metaTitle": "KI-Assistent für Berater: Kundenmails und Deliverables",
+    "metaDescription": "Mehrere Mandate ohne verlorene Fäden. harijiPA sortiert E-Mails nach Kunde, verfolgt Deliverables je Projekt und bereitet Sie auf jedes Kundenmeeting vor.",
+    "keywords": [
+      "AI assistant for consultants",
+      "consulting productivity tool",
+      "client engagement automation",
+      "consulting workflow AI",
+      "billable utilization tool",
+      "management consulting AI",
+      "consultant email management AI",
+      "AI for management consultants",
+      "consultant meeting prep tool",
+      "multi-client project tracking AI",
+      "best AI for consultants",
+      "consulting deliverable automation",
+      "client communication AI for consultants",
+      "consultant workflow automation",
+      "non-billable time reduction AI"
+    ],
+    "intro": "Consultants sell their expertise by the hour, making non-billable time directly expensive. McKinsey research suggests that management consultants spend up to 40% of their time on internal operations, client communication management, and deliverable coordination rather than strategic advisory work. harijiPA maximizes your billable utilization by automating the operational overhead of consulting engagements.",
+    "painPoints": [
+      "Client communication across email and Slack for multiple simultaneous engagements is overwhelming",
+      "Deliverable tracking and milestone management require constant manual updates",
+      "Meeting preparation demands researching client context across scattered notes and documents",
+      "Proposal and report writing involves repetitive formatting and data compilation tasks"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Multi-Client Communication Management",
+        "description": "harijiPA organizes email and Slack messages by client and engagement, drafts responses for routine communications, and ensures no client message exceeds your target response time."
+      },
+      {
+        "title": "Engagement & Deliverable Tracking",
+        "description": "harijiPA tracks deliverable milestones in Todoist or Asana, monitors deadlines, and sends proactive alerts when deliverables are approaching. It keeps engagement timelines visible and manageable."
+      },
+      {
+        "title": "Client Meeting Intelligence",
+        "description": "Before every client meeting, harijiPA compiles a briefing with recent communications, open action items, deliverable status, and relevant research from Perplexity. You arrive prepared for every conversation."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How does harijiPA help consultants manage multiple clients?",
+        "answer": "harijiPA organizes all communications and tasks by client engagement, provides per-client dashboards of activity and deliverable status, and ensures you maintain high responsiveness across all engagements without dropping any balls."
+      },
+      {
+        "question": "Can harijiPA track billable vs non-billable time?",
+        "answer": "harijiPA monitors your calendar and task completions to help categorize time spent. While it is not a time-tracking tool, it automates the administrative tasks that typically consume non-billable hours, effectively increasing your utilization rate."
+      }
+    ]
+  },
+  "agency-owners": {
+    "title": "AI Assistant for Agency Owners",
+    "role": "Agency Owners",
+    "metaTitle": "KI-Assistent für Agenturinhaber: Kundenberichte, Teamarbeit",
+    "metaDescription": "Alle Kundenkonten im Blick, ohne dem Team nachzulaufen. harijiPA erstellt Kundenberichte, koordiniert Arbeit in Slack und ClickUp und meldet Probleme.",
+    "keywords": [
+      "AI assistant for agency owners",
+      "agency management automation",
+      "client portfolio management AI",
+      "agency operations tool",
+      "digital agency productivity",
+      "marketing agency AI",
+      "creative agency automation tool",
+      "agency owner productivity tool",
+      "AI for agency operations",
+      "client reporting automation AI",
+      "agency business development AI",
+      "best AI for agency owners",
+      "multi-client management AI",
+      "agency team coordination tool",
+      "AI for digital marketing agencies"
+    ],
+    "intro": "Agency owners manage the complexity of multiple client relationships, team coordination, business development, and financial oversight simultaneously. Agency Management Institute data shows that most agency owners spend less than 20% of their time on growth-driving activities because operational demands consume the majority of their week. harijiPA acts as your AI operations manager, automating client reporting, team coordination, and administrative tasks so you can focus on growing your agency.",
+    "painPoints": [
+      "Client reporting across a portfolio of accounts requires compiling data from diverse tools weekly",
+      "Team utilization tracking and resource allocation across projects is a manual spreadsheet exercise",
+      "New business development suffers when operational firefighting consumes available time",
+      "Cross-client communication management across email and Slack creates constant context-switching"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Portfolio-Wide Client Reporting",
+        "description": "harijiPA aggregates project data from ClickUp, Asana, or Trello across all client accounts and generates formatted status reports. Distribute them via Gmail or Slack on a consistent schedule."
+      },
+      {
+        "title": "Team Coordination & Communication",
+        "description": "harijiPA monitors Slack channels and project boards for blockers, compiles daily team summaries, and ensures project managers have the context they need to keep engagements on track."
+      },
+      {
+        "title": "Business Development Support",
+        "description": "harijiPA triages inbound leads via Gmail, researches prospects using Perplexity and LinkedIn, and drafts initial outreach responses. It ensures your pipeline stays active even during busy delivery periods."
+      },
+      {
+        "title": "Operational Intelligence",
+        "description": "harijiPA provides daily briefings across all active engagements, flags at-risk projects, and surfaces the information you need to make resource allocation decisions quickly."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA handle reporting for multiple clients?",
+        "answer": "Yes. harijiPA organizes projects by client and generates individual client reports pulling data from your project management tools. It scales to any number of client accounts and maintains separate context for each engagement."
+      },
+      {
+        "question": "How does harijiPA help with new business development?",
+        "answer": "harijiPA triages inbound leads, researches prospects, drafts initial outreach emails, and tracks the sales pipeline via HubSpot. It ensures business development activities continue consistently even during heavy delivery periods."
+      }
+    ]
+  },
+  "indie-hackers": {
+    "title": "AI Assistant for Indie Hackers",
+    "role": "Indie Hackers",
+    "metaTitle": "KI-Assistent für Indie Hacker: Support und Launches",
+    "metaDescription": "Weiter bauen, während Support und Launches laufen. harijiPA entwirft Support-Antworten, koordiniert Launch-Posts und beobachtet Ihre Metriken in PostHog.",
+    "keywords": [
+      "AI assistant for indie hackers",
+      "solo developer productivity",
+      "indie hacker automation",
+      "bootstrapped startup AI",
+      "build in public AI tool",
+      "solo founder AI",
+      "SaaS builder AI assistant",
+      "indie hacker productivity tool",
+      "AI for bootstrapped founders",
+      "solo SaaS operator automation",
+      "product launch automation AI",
+      "best AI for indie hackers",
+      "customer support automation for indie hackers",
+      "micro-SaaS AI tool",
+      "indie hacker workflow automation"
+    ],
+    "intro": "Indie hackers build, launch, market, support, and grow products single-handedly. Every operational task you handle manually is time not spent shipping features or talking to users. The most successful indie hackers automate relentlessly. harijiPA acts as your AI co-founder, handling customer emails, monitoring product metrics, managing your social presence, and keeping the operational side of your business running while you focus on building.",
+    "painPoints": [
+      "Customer support emails compete with development time, and both suffer",
+      "Launch coordination across Product Hunt, Twitter, HackerNews, and Reddit requires simultaneous attention",
+      "Product analytics monitoring and metric tracking happen sporadically instead of systematically",
+      "Marketing and community engagement feel like separate full-time jobs on top of building"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Customer Support Automation",
+        "description": "harijiPA triages support emails, drafts responses for common questions, flags urgent issues, and ensures every customer gets a timely response without you monitoring Gmail constantly."
+      },
+      {
+        "title": "Launch & Marketing Coordination",
+        "description": "harijiPA monitors Twitter, HackerNews, and Reddit for mentions of your product, alerts you to conversations worth joining, and helps coordinate launch activities across platforms."
+      },
+      {
+        "title": "Metrics & Health Monitoring",
+        "description": "harijiPA integrates with PostHog for product analytics, compiles daily metric summaries, and alerts you to significant changes in user behavior or conversion rates."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Is harijiPA affordable for bootstrapped indie hackers?",
+        "answer": "Die gehostete Version von harijiPA ist ein kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat. Für persönlich oder kommerzielle Projekte können Sie harijiPA kostenlos auf Ihrer eigenen Infrastruktur selbst hosten. Dann zahlen Sie nur Ihr Hosting und Ihre eigenen Modell-API-Kosten und erhalten den vollen Funktionsumfang."
+      },
+      {
+        "question": "How does harijiPA help with build-in-public workflows?",
+        "answer": "harijiPA monitors your GitHub activity, product metrics, and social channels. It can help you compile weekly progress updates, track public milestones, and engage with your community across Twitter, HackerNews, and Reddit."
+      }
+    ]
+  },
+  "solopreneurs": {
+    "title": "AI Assistant for Solopreneurs",
+    "role": "Solopreneurs",
+    "metaTitle": "KI-Assistent für Solopreneure: E-Mail, Kunden, Follow-ups",
+    "metaDescription": "Das ganze Team sein, ohne alles selbst zu tun. harijiPA managt Ihr Postfach, plant Kundentermine, erinnert an Follow-ups und automatisiert Routinearbeit.",
+    "keywords": [
+      "AI assistant for solopreneurs",
+      "solopreneur automation",
+      "one-person business AI",
+      "solo business productivity",
+      "solopreneur workflow tool",
+      "AI for one-person businesses",
+      "solopreneur email management AI",
+      "virtual assistant alternative for solopreneurs",
+      "solopreneur calendar automation",
+      "online business automation AI",
+      "best AI for solopreneurs",
+      "solopreneur task management tool",
+      "AI for digital product creators",
+      "service business automation AI",
+      "solopreneur client management AI"
+    ],
+    "intro": "Solopreneurs generate revenue that rivals small teams, but they do it alone. A Hiscox survey found that the average solopreneur works 52 hours per week, with nearly half that time spent on business operations rather than revenue-generating work. harijiPA functions as your AI team, handling email management, client scheduling, task coordination, and administrative overhead so your solo operation runs with the efficiency of a fully-staffed business.",
+    "painPoints": [
+      "Every operational task falls on you, from invoicing to customer support to marketing",
+      "Email inbox becomes a bottleneck when client communications, vendor emails, and admin pile up",
+      "Scheduling conflicts and double-bookings happen without a dedicated operations person",
+      "Business growth stalls when you cannot free enough time from operations for strategy and sales"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Comprehensive Email Management",
+        "description": "harijiPA reads, categorizes, and prioritizes every email. It drafts responses for routine messages, flags urgent items, and ensures your inbox never becomes a bottleneck for your business."
+      },
+      {
+        "title": "Client Scheduling & Follow-ups",
+        "description": "harijiPA manages your Google Calendar, handles client scheduling requests, sends appointment reminders, and drafts follow-up emails after meetings to maintain professional client relationships."
+      },
+      {
+        "title": "Task & Workflow Automation",
+        "description": "harijiPA creates recurring tasks in Todoist, automates multi-step business workflows, and proactively manages your to-do list so nothing slips through the cracks of your one-person operation."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA really replace a virtual assistant?",
+        "answer": "For many operational tasks, yes. harijiPA handles email triage, scheduling, task management, and follow-ups 24/7 without breaks. It learns your preferences through graph-based memory and improves over time. For tasks requiring human judgment or creativity, harijiPA drafts and you approve."
+      },
+      {
+        "question": "How quickly can a solopreneur set up harijiPA?",
+        "answer": "harijiPA can be set up in minutes. Connect your Gmail, Google Calendar, and task management tools, and harijiPA begins learning your patterns immediately. Most solopreneurs see productivity gains within the first week."
+      }
+    ]
+  },
+  "operations-managers": {
+    "title": "AI Assistant for Operations Managers",
+    "role": "Operations Managers",
+    "metaTitle": "KI-Assistent für Operations Manager: Lieferanten und Reports",
+    "metaDescription": "Prozessprobleme erkennen, bevor es brennt. harijiPA überwacht Ihre Abläufe, hält Lieferantenmails im Griff und entwirft wiederkehrende Ops-Reports.",
+    "keywords": [
+      "AI assistant for operations managers",
+      "operations automation AI",
+      "process management tool",
+      "operational efficiency AI",
+      "ops workflow automation",
+      "business operations AI tool",
+      "operations manager productivity tool",
+      "AI for operations teams",
+      "operational reporting automation",
+      "KPI tracking AI tool",
+      "vendor management automation AI",
+      "best AI for operations managers",
+      "cross-department coordination AI",
+      "process monitoring AI assistant",
+      "operations workflow AI"
+    ],
+    "intro": "Operations managers ensure the machinery of business runs smoothly, but the role is inherently reactive. McKinsey research on operational excellence shows that companies with automated operations workflows achieve 25% higher efficiency than those relying on manual processes. harijiPA brings AI-powered automation to your operational workflows, proactively monitoring processes, managing vendor communications, and surfacing the data you need to keep operations running at peak efficiency.",
+    "painPoints": [
+      "Process monitoring across systems requires manual checks and spreadsheet-based tracking",
+      "Vendor communication management across dozens of email threads is time-consuming",
+      "KPI tracking and operational reporting demand weekly data compilation from multiple sources",
+      "Cross-departmental coordination on operational initiatives relies heavily on email and meetings"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automated Process Monitoring",
+        "description": "harijiPA monitors your connected tools for process anomalies, tracks operational metrics via Google Sheets and Airtable, and sends proactive alerts when KPIs deviate from targets."
+      },
+      {
+        "title": "Vendor Communication Management",
+        "description": "harijiPA organizes vendor emails by relationship and priority, drafts routine responses, tracks order statuses, and ensures timely follow-ups on outstanding requests."
+      },
+      {
+        "title": "Operational Reporting Automation",
+        "description": "harijiPA compiles operational data from your connected tools into formatted reports, distributes them to stakeholders via Slack or email, and maintains historical tracking in Google Sheets."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How does harijiPA integrate with existing operational systems?",
+        "answer": "harijiPA connects to your operational tools through MCP integrations, including Google Sheets, Airtable, Slack, and email. It acts as an intelligent automation layer on top of your existing systems without requiring you to replace anything."
+      },
+      {
+        "question": "Can harijiPA help with vendor management?",
+        "answer": "Yes. harijiPA organizes vendor communications, tracks response timelines, drafts follow-up messages, and maintains vendor interaction history. It ensures consistent vendor management without the manual overhead of tracking dozens of email threads."
+      }
+    ]
+  },
+  "team-leads": {
+    "title": "AI Assistant for Team Leads",
+    "role": "Team Leads",
+    "metaTitle": "KI-Assistent für Teamleiter: Standups und Statusberichte",
+    "metaDescription": "Wissen, woran Ihr Team arbeitet, ohne weiteres Meeting. harijiPA sammelt asynchrone Standups, zeigt Fortschritt in Linear und GitHub und schreibt Ihre Reports.",
+    "keywords": [
+      "AI assistant for team leads",
+      "team leadership automation",
+      "standup automation AI",
+      "team management tool",
+      "team coordination AI",
+      "AI for tech leads",
+      "team lead productivity tool",
+      "automated standup collection tool",
+      "team progress tracking AI",
+      "Slack standup bot alternative",
+      "best AI for team leads",
+      "team blocker tracking AI",
+      "upward reporting automation",
+      "team lead workflow tool",
+      "AI for engineering leads"
+    ],
+    "intro": "Team leads occupy the critical middle layer between individual contributors and management. Atlassian's research on team effectiveness shows that team leads spend an average of 62% of their time on coordination and communication rather than their own deliverables. Collecting standups, tracking team progress, managing blockers, and communicating upward creates a coordination tax that grows with team size. harijiPA automates the coordination layer so you can focus on coaching, mentoring, and removing obstacles for your team.",
+    "painPoints": [
+      "Daily standup collection and compilation across team members is repetitive and time-consuming",
+      "Tracking individual team member progress across Linear, GitHub, and Slack requires constant context-switching",
+      "Communicating team status upward to management demands regular report formatting",
+      "Balancing individual contributor work with team coordination leaves insufficient time for both"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Automated Standup Collection",
+        "description": "harijiPA gathers daily updates from team members via Slack, compiles them into formatted standup summaries, and identifies blockers that need your attention. No more chasing people for updates."
+      },
+      {
+        "title": "Team Progress Visibility",
+        "description": "harijiPA monitors Linear and GitHub for your team's activity, provides real-time progress snapshots, and flags items at risk of missing deadlines before they become problems."
+      },
+      {
+        "title": "Upward Reporting",
+        "description": "harijiPA compiles weekly team performance reports from your project tools, formats them for management consumption, and delivers them via email or Slack on your preferred schedule."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How does harijiPA collect standups from my team?",
+        "answer": "harijiPA monitors your team's Slack activity and project tool updates (Linear, GitHub) to compile daily progress summaries. It can also prompt team members directly in Slack for updates and compile the responses into a formatted standup report."
+      },
+      {
+        "question": "Can harijiPA help me identify team blockers early?",
+        "answer": "Yes. harijiPA monitors project boards for stalled tickets, tracks PR review times on GitHub, and surfaces Slack conversations about blockers. It proactively alerts you to issues before they impact team velocity."
+      }
+    ]
+  },
+  "executives": {
+    "title": "AI Assistant for Executives",
+    "role": "Executives",
+    "metaTitle": "KI-Assistent für Führungskräfte: E-Mails und Meeting-Prep",
+    "metaDescription": "Wichtige E-Mails zuerst und gut vorbereitet in jedes Meeting. harijiPA sortiert Ihr Postfach, erstellt Briefings und verfolgt offene Punkte. So funktioniert es.",
+    "keywords": [
+      "AI assistant for executives",
+      "executive productivity AI",
+      "CEO assistant tool",
+      "executive communication automation",
+      "C-suite productivity",
+      "executive AI assistant",
+      "AI for C-suite leaders",
+      "CEO productivity tool",
+      "AI chief of staff",
+      "executive email triage AI",
+      "board meeting prep AI",
+      "best AI for executives",
+      "executive decision intelligence AI",
+      "AI for CEOs and founders",
+      "strategic briefing automation"
+    ],
+    "intro": "Executives make decisions that shape entire organizations, yet a Harvard Business Review study found that CEOs have only 28% of their time for actual strategic work. The rest is consumed by email, meetings, travel, and operational firefighting. The quality of executive decisions depends directly on the quality and timeliness of information they receive. harijiPA acts as your AI executive assistant, ensuring you have the right information at the right time while automating the operational overhead that fragments your attention.",
+    "painPoints": [
+      "Email volume at the executive level exceeds 200+ messages daily, with critical items buried in noise",
+      "Meeting preparation across board meetings, investor calls, and team reviews requires extensive briefings",
+      "Information from direct reports, market intelligence, and internal systems arrives in fragmented streams",
+      "Strategic thinking time is constantly eroded by operational demands and urgent requests"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Executive Email Intelligence",
+        "description": "harijiPA processes every email through an urgency and strategic importance filter. It drafts responses for routine correspondence, escalates critical items immediately, and provides a daily email digest organized by priority."
+      },
+      {
+        "title": "Meeting Preparation & Follow-up",
+        "description": "Before every meeting, harijiPA compiles comprehensive briefings with relevant data, recent communications, and context from your connected tools. After meetings, it captures action items and tracks their completion."
+      },
+      {
+        "title": "Strategic Information Synthesis",
+        "description": "harijiPA monitors Slack, email, and connected tools for strategic signals, industry developments via Perplexity, and team performance indicators. It delivers morning intelligence briefs so you start every day informed."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How does harijiPA handle confidential executive communications?",
+        "answer": "harijiPA ist open source (MIT). Gewinnorientierte Unternehmen können harijiPA unter der MIT-Lizenz selbst hosten, sodass Führungskräfte es auf dedizierter Infrastruktur mit Sicherheitskontrollen auf Enterprise-Niveau betreiben und vollständige Vertraulichkeit sicherstellen können. Es werden keine Daten an Dritte weitergegeben oder für das Modelltraining verwendet."
+      },
+      {
+        "question": "Can harijiPA integrate with an existing executive assistant's workflow?",
+        "answer": "Yes. harijiPA complements human executive assistants by handling high-volume tasks like email triage, meeting prep compilation, and information synthesis. Your EA can focus on relationship management and high-touch coordination while harijiPA handles data-intensive operational tasks."
+      },
+      {
+        "question": "How does harijiPA prioritize information for executives?",
+        "answer": "harijiPA uses AI to assess urgency, strategic relevance, and sender importance. It learns your priorities over time through graph-based memory, ensuring the information hierarchy it presents aligns with your actual decision-making needs."
+      },
+      {
+        "question": "Welcher KI-Assistent ist der beste für Führungskräfte und CEOs?",
+        "answer": "Für die meisten Führungskräfte der, der Postfach und Kalender führt, nicht ein Chatbot. harijiPA zeigt Ihnen die E-Mails, die Sie brauchen, entwirft Antworten, bereitet vor jedem Meeting ein Briefing vor, verfolgt Nachfassaktionen und erledigt wiederkehrende Arbeit nach Zeitplan. Copilot und Gemini sind in Microsoft 365 oder Google Workspace stark; harijiPA arbeitet mit Outlook und Gmail und Ihren übrigen Tools."
+      }
+    ]
+  },
+  "real-estate-agents": {
+    "title": "AI Assistant for Real Estate Agents",
+    "role": "Real Estate Agents",
+    "metaTitle": "KI-Assistent für Immobilienmakler: Leads und Besichtigungen",
+    "metaDescription": "Neue Anfragen beantworten, auch während einer Besichtigung. harijiPA entwirft Antworten, verfolgt jede Kundenkommunikation und plant Besichtigungen im Kalender.",
+    "keywords": [
+      "AI assistant for real estate agents",
+      "real estate automation",
+      "real estate CRM AI",
+      "showing scheduler AI",
+      "real estate lead management",
+      "AI for real estate lead follow-up",
+      "HubSpot AI for realtors",
+      "Google Calendar showing scheduler",
+      "real estate agent productivity tool",
+      "best AI for real estate agents",
+      "AI for client communication in real estate",
+      "Gmail automation for realtors",
+      "real estate workflow automation",
+      "AI for property briefing preparation",
+      "real estate agent lead response AI"
+    ],
+    "intro": "Real estate is a relationship-driven business where response time directly impacts conversion rates. NAR research shows that agents who respond to leads within 5 minutes are 21x more likely to convert them compared to 30-minute response times. Yet most agents manage 20+ active clients while prospecting for new business, making instant response nearly impossible without automation. harijiPA ensures every lead gets a prompt response and every client stays informed throughout their transaction.",
+    "painPoints": [
+      "Lead response time suffers when juggling showings, closings, and client calls simultaneously",
+      "Client communication across email, text, and phone creates scattered conversation histories",
+      "Showing scheduling and coordination with listing agents consumes hours of back-and-forth",
+      "Market updates and neighborhood information need to be shared proactively with active buyers"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Instant Lead Response",
+        "description": "harijiPA monitors Gmail for new lead inquiries and drafts personalized initial responses within minutes. It categorizes leads by intent and urgency, ensuring hot leads receive immediate attention."
+      },
+      {
+        "title": "Client Communication Tracking",
+        "description": "harijiPA organizes all client communications from Gmail and Slack into per-client timelines, tracks last contact dates, and prompts you to reach out when clients have gone quiet."
+      },
+      {
+        "title": "Showing & Meeting Coordination",
+        "description": "harijiPA manages your Google Calendar for showings, coordinates scheduling with listing agents via email, sends confirmation and reminder messages, and prepares property briefings using Google Maps and Yelp neighborhood data."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How does harijiPA help real estate agents respond to leads faster?",
+        "answer": "harijiPA monitors your email inbox 24/7 for new lead inquiries and drafts personalized responses immediately. While you are at a showing, harijiPA ensures every new lead receives a professional, timely response that keeps them engaged until you can follow up personally."
+      },
+      {
+        "question": "Can harijiPA help with property research?",
+        "answer": "Yes. harijiPA integrates with Google Maps and Yelp to compile neighborhood information, nearby amenities, and area insights. It can prepare property briefings and area comparisons to share with buyers."
+      },
+      {
+        "question": "Does harijiPA integrate with real estate CRMs?",
+        "answer": "harijiPA integrates with HubSpot for CRM management and can track client relationships through Gmail. Custom MCP integrations can connect harijiPA to specialized real estate platforms."
+      }
+    ]
+  },
+  "lawyers": {
+    "title": "AI Assistant for Lawyers",
+    "role": "Lawyers",
+    "metaTitle": "KI-Assistent für Anwälte: Mandantenmails, Fristen, Entwürfe",
+    "metaDescription": "Mehr abrechenbare Stunden, weniger Verwaltung. harijiPA sortiert Mandantenmails, überwacht Fristen im Kalender und ordnet Dokumententwürfe in Google Docs.",
+    "keywords": [
+      "AI assistant for lawyers",
+      "legal productivity AI",
+      "law practice automation",
+      "legal deadline tracking",
+      "lawyer workflow tool"
+    ],
+    "intro": "Lawyers face the dual pressure of maximizing billable hours while managing extensive administrative requirements. The Clio Legal Trends Report consistently shows that lawyers bill only 2.5 hours of an 8-hour workday on average, with the remainder consumed by email, document management, scheduling, and administrative tasks. harijiPA automates the non-billable operational work of legal practice so you can spend more time on the substantive legal work that clients value and you can bill.",
+    "painPoints": [
+      "Client communication management across email chains for multiple cases is overwhelming",
+      "Court deadlines, filing dates, and statute of limitations tracking requires meticulous attention",
+      "Document organization and version control across cases creates administrative overhead",
+      "Billing and time tracking interruptions fragment focus on substantive legal work"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Client Communication Management",
+        "description": "harijiPA organizes client emails by case matter, drafts responses for routine inquiries, tracks response deadlines, and ensures no client communication falls through the cracks of a busy practice."
+      },
+      {
+        "title": "Deadline & Calendar Management",
+        "description": "harijiPA tracks critical deadlines in Todoist and Google Calendar, sends proactive reminders with sufficient lead time, and ensures filing dates and court appearances are never missed."
+      },
+      {
+        "title": "Document Workflow Automation",
+        "description": "harijiPA organizes case documents in Google Docs and Notion, tracks document versions, and manages review workflows. It ensures the right documents are prepared and accessible when you need them."
+      },
+      {
+        "title": "Research Assistance",
+        "description": "harijiPA leverages Perplexity for legal research queries, organizes findings by case matter in Notion, and helps you build research memos more efficiently."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Is harijiPA secure enough for attorney-client communications?",
+        "answer": "harijiPA ist open source (MIT). Kanzleien können harijiPA unter der MIT-Lizenz selbst hosten und auf ihrer eigenen Infrastruktur mit voller Datenhoheit betreiben, sodass das Anwaltsgeheimnis gewahrt bleibt. Es werden niemals Daten an Dritte weitergegeben oder für das Training verwendet."
+      },
+      {
+        "question": "How does harijiPA help lawyers track deadlines?",
+        "answer": "harijiPA monitors your email for deadline-related communications, creates tasks with due dates in Todoist or Google Tasks, and sends proactive reminders with configurable lead times. It ensures critical legal deadlines like filing dates and statute of limitations are tracked reliably."
+      },
+      {
+        "question": "Can harijiPA help with legal research?",
+        "answer": "harijiPA integrates with Perplexity for AI-powered research and organizes findings in Notion. While it does not replace specialized legal research platforms, it accelerates the research process and helps organize findings by case matter for easy reference."
+      }
+    ]
+  },
+  "data-analysts": {
+    "title": "AI Assistant for Data Analysts",
+    "role": "Data Analysts",
+    "metaTitle": "KI-Assistent für Datenanalysten: Reports und Alerts",
+    "metaDescription": "Nie wieder denselben Wochenreport bauen. harijiPA automatisiert Reports aus Google Sheets, warnt bei überschrittenen Schwellenwerten und sortiert Ad-hoc-Anfragen.",
+    "keywords": [
+      "AI assistant for data analysts",
+      "data analyst productivity tool",
+      "automate Excel reports AI",
+      "Google Sheets AI automation",
+      "BI reporting automation",
+      "data analyst workflow tool",
+      "AI for business intelligence",
+      "SQL workflow automation",
+      "data reporting AI assistant",
+      "analyst productivity AI",
+      "automate stakeholder reports",
+      "data team AI tool"
+    ],
+    "intro": "Data analysts are the engine behind business intelligence, yet a 2024 TDWI report found that analysts spend up to 60% of their time on repetitive data pulls, report formatting, and responding to ad-hoc stakeholder requests rather than surfacing strategic insights. harijiPA automates the operational side of analytical work, from scheduling recurring reports to alerting on data thresholds, so you can focus on the analysis that actually moves decisions forward.",
+    "painPoints": [
+      "Repetitive report generation across Excel, Tableau, and Power BI consumes hours every week",
+      "Ad-hoc data requests from stakeholders constantly interrupt deep analytical work",
+      "Manual data pulls and copy-pasting between tools introduce errors and slow delivery",
+      "Updating dashboards and notifying stakeholders of metric changes requires manual monitoring",
+      "Scheduling time for deep analysis is difficult when reactive requests dominate the calendar"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Recurring Report Automation",
+        "description": "harijiPA schedules and triggers recurring report generation workflows, compiles outputs from Google Sheets or connected BI tools, and distributes formatted summaries to stakeholders via Gmail or Slack on your preferred cadence."
+      },
+      {
+        "title": "Data Threshold Alerts",
+        "description": "harijiPA monitors key metrics tracked in Google Sheets or connected dashboards and sends proactive email or Slack alerts when values exceed defined thresholds, ensuring stakeholders are informed without constant manual checks."
+      },
+      {
+        "title": "Stakeholder Request Triage",
+        "description": "harijiPA manages your email and Slack inbox for incoming data requests, prioritizes them by urgency and requester, and drafts acknowledgment responses so no request is lost and you can batch analytical work efficiently."
+      },
+      {
+        "title": "Deep Work Calendar Protection",
+        "description": "harijiPA analyzes your Google Calendar and blocks dedicated focus time for deep analytical work, protecting uninterrupted sessions from meeting creep and scheduling conflicts."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA connect directly to my SQL databases or BI tools?",
+        "answer": "harijiPA focuses on the operational and communication layer around analytical work: report distribution, stakeholder triage, scheduling, and alerting via Google Sheets and email. Custom MCP integrations can extend harijiPA to connect with BigQuery, Tableau, or other BI platforms in your stack."
+      },
+      {
+        "question": "How does harijiPA help reduce ad-hoc data request interruptions?",
+        "answer": "harijiPA monitors your Gmail and Slack for incoming data requests, categorizes them by urgency, drafts acknowledgment responses, and creates organized task entries in Todoist. This allows you to batch ad-hoc work into dedicated blocks rather than responding reactively throughout the day."
+      },
+      {
+        "question": "Is harijiPA suitable for enterprise data teams?",
+        "answer": "harijiPA ist open source (MIT), und gewinnorientierte Unternehmen können harijiPA unter der MIT-Lizenz selbst hosten – geeignet für Unternehmensbereitstellungen mit strengen Anforderungen an die Data Governance. Teams können harijiPA auf ihrer eigenen Infrastruktur betreiben und behalten die volle Kontrolle über Datenzugriff und Integrationen."
+      }
+    ]
+  },
+  "hr-managers": {
+    "title": "AI Assistant for HR Managers",
+    "role": "HR Managers",
+    "metaTitle": "KI-Assistent für HR-Manager: Interviews und Onboarding",
+    "metaDescription": "HR-Postfach leeren statt Termine zu jonglieren. harijiPA plant Interviews, sortiert HR-Mails, verfolgt Onboarding-Aufgaben und bereitet Mitarbeitergespräche vor.",
+    "keywords": [
+      "AI assistant for HR managers",
+      "HR automation AI",
+      "recruiting workflow AI",
+      "interview scheduling automation",
+      "HR productivity tool",
+      "onboarding automation AI",
+      "HR operations AI",
+      "human resources AI assistant",
+      "AI for HR teams",
+      "employee management AI",
+      "performance review automation",
+      "HR inbox triage AI"
+    ],
+    "intro": "HR managers sit at the intersection of every employee lifecycle stage, from sourcing candidates to offboarding. SHRM research shows that HR professionals spend over 50% of their time on administrative tasks including scheduling, documentation, email correspondence, and compliance tracking. harijiPA automates the high-volume operational work of HR management so you can focus on the human decisions that define culture and employee experience.",
+    "painPoints": [
+      "Coordinating interview schedules across candidates, hiring managers, and panel members consumes hours per role",
+      "Onboarding coordination across IT, finance, and team leads requires constant follow-up",
+      "Tracking employee requests, leave applications, and policy questions across email lacks structure",
+      "Policy document management and distribution to employees is manual and version-prone",
+      "Performance review cycles involve collecting, organizing, and synthesizing input from multiple stakeholders",
+      "Benefits administration emails and open enrollment coordination create seasonal inbox overload"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Interview Scheduling Automation",
+        "description": "harijiPA coordinates interview logistics across candidates, hiring managers, and panel members via Gmail and Google Calendar. It finds available slots, sends calendar invites with context, and handles reschedule requests automatically."
+      },
+      {
+        "title": "HR Inbox Triage",
+        "description": "harijiPA reads and categorizes your HR inbox by request type, including leave requests, policy questions, onboarding tasks, and benefits queries. It drafts responses for routine questions and flags items that require your direct attention."
+      },
+      {
+        "title": "Onboarding Task Management",
+        "description": "harijiPA creates and tracks onboarding task lists in Notion or Todoist, coordinates with IT and finance via Slack, sends reminders to stakeholders, and ensures every new hire has a complete onboarding experience without manual orchestration."
+      },
+      {
+        "title": "Performance Review Preparation",
+        "description": "harijiPA compiles performance review materials from Notion and email, schedules review meetings on Google Calendar, and drafts summary documents so managers walk into review cycles prepared with complete context."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA integrate with BambooHR, Greenhouse, or Workday?",
+        "answer": "harijiPA focuses on communication and coordination workflows through Gmail, Google Calendar, Slack, and Notion. Custom MCP integrations can connect harijiPA to specialized HR platforms like BambooHR, Greenhouse, or Workday to extend its automation capabilities."
+      },
+      {
+        "question": "How does harijiPA handle sensitive HR communications?",
+        "answer": "harijiPA ist open source (MIT). Gewinnorientierte Unternehmen können harijiPA unter der MIT-Lizenz selbst hosten, gemeinnützige und öffentliche Arbeitgeber unter der MIT-Lizenz, sodass HR-Teams es auf der eigenen Infrastruktur mit vollständiger Datenkontrolle betreiben und Mitarbeiterdaten innerhalb der Organisation bleiben. Es werden keine Daten an Dritte weitergegeben."
+      },
+      {
+        "question": "Can harijiPA help manage the performance review cycle?",
+        "answer": "Yes. harijiPA tracks review deadlines in Todoist, schedules 1:1 review meetings on Google Calendar, compiles feedback from Notion or email, and drafts summary documents. It manages the logistics of the review cycle so you can focus on the conversations that matter."
+      }
+    ]
+  },
+  "recruiters": {
+    "title": "AI Assistant for Recruiters",
+    "role": "Recruiters",
+    "metaTitle": "KI-Assistent für Recruiter: Ansprache und Interviewplanung",
+    "metaDescription": "Persönliche Kandidatenansprache ohne Copy-and-paste. harijiPA entwirft Nachrichten, plant Interviews, fasst Profile zusammen und fasst nach. So funktioniert es.",
+    "keywords": [
+      "AI assistant for recruiters",
+      "recruiting automation AI",
+      "candidate sourcing AI",
+      "interview scheduling AI",
+      "recruiting productivity tool",
+      "AI for talent acquisition",
+      "recruiter workflow automation",
+      "ATS automation AI",
+      "hiring automation tool",
+      "recruiter email AI",
+      "candidate outreach automation",
+      "talent acquisition AI"
+    ],
+    "intro": "Recruiters manage the full candidate lifecycle across multiple open roles simultaneously. LinkedIn's Global Talent Trends report found that recruiters spend over 30% of their time on manual, repetitive tasks including email outreach, interview coordination, and ATS data entry. For every hour spent on administration, that is an hour not spent building relationships with top candidates. harijiPA automates the operational side of recruiting so you can focus on talent evaluation and candidate experience.",
+    "painPoints": [
+      "Candidate outreach at scale requires personalizing messages across dozens of prospects per role",
+      "Scheduling interviews across time zones with multiple stakeholders creates back-and-forth coordination chains",
+      "ATS data entry and candidate tracking requires constant manual updates",
+      "Writing and refining job descriptions for new roles is repetitive and time-consuming",
+      "Following up with candidates at the right cadence prevents offer losses but is easy to miss",
+      "Coordinating with hiring managers on candidate feedback and next steps requires constant follow-through"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Personalized Outreach at Scale",
+        "description": "harijiPA drafts personalized candidate outreach emails for each LinkedIn profile or candidate brief, incorporating role-specific context and messaging. Send high-quality outreach at volume without sacrificing personalization."
+      },
+      {
+        "title": "Interview Scheduling Automation",
+        "description": "harijiPA coordinates multi-party interview scheduling via Gmail and Google Calendar, finds available slots for candidates and hiring teams, sends invites with preparation context, and handles time zone conversions automatically."
+      },
+      {
+        "title": "Candidate Briefing Summaries",
+        "description": "Before every candidate call or interview debrief, harijiPA compiles a summary of the candidate's profile, recent communications, and interview stage history so you and hiring managers walk in prepared."
+      },
+      {
+        "title": "Follow-Up Sequence Management",
+        "description": "harijiPA tracks every active candidate and open role in Notion or Todoist, identifies when follow-ups are overdue, and drafts timely outreach to keep candidates engaged throughout the pipeline."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Does harijiPA integrate with Greenhouse, Lever, or Ashby directly?",
+        "answer": "harijiPA works with Gmail, Google Calendar, Notion, and Slack to automate recruiting workflows. Custom MCP integrations can connect harijiPA to ATS platforms like Greenhouse, Lever, or Ashby to extend automation into those systems."
+      },
+      {
+        "question": "How does harijiPA help with high-volume outreach?",
+        "answer": "harijiPA drafts personalized outreach emails based on candidate context you provide, manages follow-up sequences, and tracks response rates. It enables you to maintain personalization quality at a volume that would otherwise require a team."
+      },
+      {
+        "question": "Can harijiPA help coordinate with distributed hiring teams?",
+        "answer": "Yes. harijiPA manages scheduling across time zones, sends preparation briefs to all interviewers via Slack or email, collects feedback reminders after interviews, and keeps hiring managers informed throughout the process without manual coordination."
+      }
+    ]
+  },
+  "teachers-educators": {
+    "title": "AI Assistant for Teachers and Educators",
+    "role": "Teachers and Educators",
+    "metaTitle": "KI-Assistent für Lehrkräfte: Elternkontakt und Unterricht",
+    "metaDescription": "Elternmails, Sprechtage und Abgabefristen im Griff. harijiPA entwirft Antworten, plant Elterngespräche und ordnet Ihre Unterrichtsplanung. So funktioniert es.",
+    "keywords": [
+      "AI assistant for teachers",
+      "teacher productivity tool",
+      "AI for educators",
+      "classroom AI assistant",
+      "lesson planning AI",
+      "teacher workflow automation",
+      "education AI tool",
+      "AI for schools",
+      "teaching assistant AI",
+      "educator productivity AI",
+      "school administration AI",
+      "parent communication AI"
+    ],
+    "intro": "Teaching is one of the most demanding professions in terms of cognitive and emotional labor. A Gates Foundation survey found that teachers work an average of 10.5 hours per day, with over three hours spent on non-instructional administrative tasks. Lesson planning, parent communication, grading coordination, and school administrative requirements consume time that could otherwise go toward student engagement and educational quality. harijiPA handles the administrative burden so educators can stay focused on what matters most: their students.",
+    "painPoints": [
+      "Drafting and sending parent communications for updates, concerns, and event coordination is time-consuming",
+      "Lesson plan preparation and curriculum organization requires significant time outside classroom hours",
+      "Scheduling and preparing for parent-teacher conferences involves logistical coordination with dozens of families",
+      "Administrative paperwork for school requirements adds bureaucratic overhead to an already full workload",
+      "Tracking student progress and assignment deadlines across multiple classes is difficult to manage manually"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Parent Communication Management",
+        "description": "harijiPA drafts professional parent emails for routine updates, event notifications, progress reports, and individual student concerns. It manages your Gmail inbox by categorizing parent messages and ensuring timely responses."
+      },
+      {
+        "title": "Lesson Plan and Curriculum Organization",
+        "description": "harijiPA organizes lesson plans, curriculum resources, and teaching materials in Notion or Google Docs. It creates structured planning documents and tracks what has been covered across classes."
+      },
+      {
+        "title": "Parent-Teacher Conference Scheduling",
+        "description": "harijiPA coordinates parent-teacher conference scheduling via Google Calendar and Gmail, sends invitations with conference details, handles rescheduling requests, and prepares student progress summaries for each meeting."
+      },
+      {
+        "title": "Assignment and Deadline Tracking",
+        "description": "harijiPA tracks assignment deadlines and school calendar events in Todoist or Google Calendar, sends proactive reminders, and helps manage the administrative rhythm of the academic year."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA help manage communications with many parents?",
+        "answer": "Yes. harijiPA triages your Gmail inbox, drafts responses for common parent inquiries, and helps you manage high-volume communication periods like grade releases or school events. It ensures no parent email goes unanswered."
+      },
+      {
+        "question": "How does harijiPA assist with lesson planning?",
+        "answer": "harijiPA organizes your curriculum materials in Notion or Google Docs, helps structure lesson plans by unit and objective, and tracks what resources have been used. It handles the organizational work so you can focus on the pedagogical decisions."
+      },
+      {
+        "question": "Is harijiPA suitable for use in schools and educational institutions?",
+        "answer": "harijiPA ist open source (MIT): Schulen und Bildungseinrichtungen können harijiPA unter der MIT-Lizenz kostenlos selbst hosten (zzgl. eigener Modell-API-Kosten), was es für Bereitstellungen mit Datenschutzanforderungen geeignet macht. Nur gewinnorientierte Bildungsunternehmen können unter der MIT-Lizenz selbst hosten. Einrichtungen können harijiPA auf ihrer eigenen Infrastruktur betreiben und behalten die volle Kontrolle über die Daten von Lehrkräften und Lernenden."
+      }
+    ]
+  },
+  "financial-advisors": {
+    "title": "AI Assistant for Financial Advisors",
+    "role": "Financial Advisors",
+    "metaTitle": "KI-Assistent für Finanzberater: Briefings und Follow-ups",
+    "metaDescription": "Gut vorbereitet in jedes Kundengespräch. harijiPA erstellt Briefings, entwirft Kundenmails zur Freigabe, plant Portfolio-Reviews und verfolgt offene Aufgaben.",
+    "keywords": [
+      "AI assistant for financial advisors",
+      "wealth management AI",
+      "financial advisor productivity tool",
+      "client meeting prep AI",
+      "financial workflow automation",
+      "advisor email automation",
+      "compliance workflow AI",
+      "financial services AI assistant",
+      "portfolio review automation",
+      "RIA productivity tool",
+      "financial advisor CRM automation",
+      "client communication AI"
+    ],
+    "intro": "Financial advisors manage deeply personal client relationships while navigating complex compliance requirements and a constant stream of market-driven client inquiries. Cerulli Associates research shows that advisors spend less than a third of their time in meaningful client-facing interactions, with the majority consumed by administrative tasks, meeting preparation, and documentation. harijiPA automates the operational layer of advisory work so you can invest more time in the advice that clients actually value.",
+    "painPoints": [
+      "Client meeting preparation requires manually reviewing email history, account notes, and recent market context",
+      "Compliance documentation requirements add significant overhead to every client communication",
+      "Tracking client requests across email threads makes timely follow-through difficult at scale",
+      "Scheduling quarterly portfolio reviews across a large client book creates calendar coordination complexity",
+      "Preparing performance summaries and account reports for client meetings is manually intensive"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Pre-Meeting Client Briefings",
+        "description": "Before every client meeting, harijiPA compiles a briefing from your Gmail history with that client, open action items from Todoist, and recent account notes from Notion. Walk into every conversation with complete context and no last-minute scrambling."
+      },
+      {
+        "title": "Compliant Client Communication Drafts",
+        "description": "harijiPA drafts client-facing emails in your voice and style, following the communication templates and compliance guidelines you establish. It handles routine client correspondence while keeping you in the review and approval loop."
+      },
+      {
+        "title": "Follow-Up Task Management",
+        "description": "After every client meeting, harijiPA captures commitments and action items, creates tasks in Todoist with appropriate deadlines, and sends reminders so every client follow-through happens on time."
+      },
+      {
+        "title": "Portfolio Review Cadence Scheduling",
+        "description": "harijiPA manages your Google Calendar to schedule and maintain quarterly review cadences across your client book, sends preparation reminders ahead of each review, and helps track which clients are due for outreach."
+      },
+      {
+        "title": "Client Request Triage",
+        "description": "harijiPA monitors your Gmail for incoming client requests, categorizes them by urgency and type, drafts acknowledgment responses, and creates prioritized task lists so high-urgency requests surface immediately."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How does harijiPA handle the compliance sensitivity of financial communications?",
+        "answer": "harijiPA entwirft Kundenkommunikation auf Basis der Vorlagen und Richtlinien, die Sie vorgeben, und lässt Sie alles prüfen und freigeben, bevor etwas versendet wird. harijiPA ist open source (MIT), und RIAs sowie Broker-Dealer können harijiPA unter der MIT-Lizenz selbst hosten, um es mit vollständiger Datenkontrolle auf ihrer eigenen Infrastruktur zu betreiben."
+      },
+      {
+        "question": "Can harijiPA integrate with Salesforce or financial CRM tools?",
+        "answer": "harijiPA works with Gmail, Google Calendar, Notion, and HubSpot out of the box. Custom MCP integrations can connect harijiPA to Salesforce or specialized financial advisory CRM platforms to extend its workflow automation."
+      },
+      {
+        "question": "How does harijiPA help advisors manage large client books?",
+        "answer": "harijiPA maintains per-client context through email history and Notion notes, tracks review cadence schedules on Google Calendar, and surfaces clients who are due for outreach or follow-up. It helps you maintain a high-touch relationship standard across a large book of business."
+      }
+    ]
+  },
+  "healthcare-professionals": {
+    "title": "AI Assistant for Healthcare Professionals",
+    "role": "Healthcare Professionals",
+    "metaTitle": "KI-Assistent für Gesundheitsberufe: E-Mail und Verwaltung",
+    "metaDescription": "Weniger Papierkram zwischen Patiententerminen. harijiPA sortiert nicht-klinische E-Mails, koordiniert Termine, entwirft Verwaltungspost und ordnet Fachliteratur.",
+    "keywords": [
+      "AI assistant for doctors",
+      "healthcare productivity AI",
+      "medical workflow automation",
+      "physician administrative AI",
+      "healthcare AI tool",
+      "doctor productivity tool",
+      "clinical workflow AI",
+      "hospital administration AI",
+      "medical professional AI assistant",
+      "HIPAA compliant AI assistant",
+      "healthcare administrative automation",
+      "physician email management AI"
+    ],
+    "intro": "Angehörige der Gesundheitsberufe tragen eine der höchsten Verwaltungslasten aller Berufe. Laut einer AMA-Umfrage von 2024 verbringen Ärztinnen und Ärzte durchschnittlich 15,5 Stunden pro Woche mit Verwaltungsaufgaben, wobei elektronische Kommunikation und Papierkram Zeit kosten, die in die Patientenversorgung fließen könnte. Wichtig: harijiPA arbeitet ausschließlich auf der Verwaltungs- und Produktivitätsebene und greift nicht auf klinische Systeme, elektronische Patientenakten oder geschützte Gesundheitsdaten zu. Gewinnorientierte Praxen und Gesundheitsunternehmen mit Compliance-Anforderungen können harijiPA unter der MIT-Lizenz selbst hosten, öffentliche und gemeinnützige Gesundheitseinrichtungen unter der MIT-Lizenz; der Betrieb auf eigener Infrastruktur kann ihre Compliance-Anforderungen an Verwaltungsabläufe unterstützen.",
+    "painPoints": [
+      "Administrative email volume including scheduling requests, referrals, and departmental communications creates daily inbox overload",
+      "Scheduling complexity across clinics, hospitals, and patient appointments requires constant coordination",
+      "Staying current with medical research and literature is difficult given time constraints",
+      "Documentation overhead for administrative correspondence and inter-departmental coordination adds non-clinical workload",
+      "Coordinating between departments, specialists, and administrative staff involves extensive back-and-forth communication"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Non-Clinical Email Triage",
+        "description": "harijiPA triages your administrative Gmail inbox, categorizing messages by type including scheduling requests, departmental communications, research updates, and administrative tasks. It drafts responses for routine correspondence and surfaces urgent items immediately. harijiPA does not access or process clinical records or protected health information."
+      },
+      {
+        "title": "Scheduling and Appointment Coordination",
+        "description": "harijiPA manages administrative scheduling through Google Calendar, coordinates meeting and appointment logistics via email, and handles the back-and-forth of multi-party scheduling across departments and specialist referrals."
+      },
+      {
+        "title": "Research and Literature Organization",
+        "description": "harijiPA uses Perplexity to surface relevant medical research and literature, organizes findings in Notion by specialty and topic, and creates structured reading lists so staying current with your field becomes systematic rather than sporadic."
+      },
+      {
+        "title": "Administrative Correspondence Drafting",
+        "description": "harijiPA drafts professional administrative correspondence including inter-departmental emails, referral coordination messages, meeting agendas, and administrative documentation, reducing the time spent on non-clinical writing."
+      },
+      {
+        "title": "Consultation Round Preparation",
+        "description": "harijiPA organizes administrative materials and schedules for patient consultation rounds, prepares agenda documents from Notion, and ensures all coordination logistics are handled before rounds begin."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Does harijiPA access electronic health records or patient data?",
+        "answer": "No. harijiPA operates strictly in the administrative and productivity layer. It does not connect to EHR systems, access protected health information, or process any clinical data. It manages administrative email, scheduling, research organization, and non-clinical correspondence only."
+      },
+      {
+        "question": "Can harijiPA be deployed in a HIPAA-compliant manner?",
+        "answer": "Ja. harijiPA ist open source (MIT). Eine gewinnorientierte Praxis kann harijiPA unter der MIT-Lizenz selbst hosten; öffentliche und gemeinnützige Gesundheitseinrichtungen hosten harijiPA unter der MIT-Lizenz selbst. In beiden Fällen läuft harijiPA vollständig innerhalb der eigenen Infrastruktur, und die Einrichtung behält die volle Kontrolle über Datenflüsse, was organisatorische und regulatorische Anforderungen an Verwaltungssysteme unterstützen kann."
+      },
+      {
+        "question": "How does harijiPA help physicians manage their administrative email load?",
+        "answer": "harijiPA monitors your Gmail for administrative messages, categorizes them by type and urgency, drafts responses for routine requests, and ensures high-priority items surface promptly. Physicians report that administrative email management alone can consume an hour or more daily, which harijiPA significantly reduces."
+      }
+    ]
+  },
+  "adhd-professionals": {
+    "title": "Ein persönlicher KI-Assistent für Erwachsene mit ADHS",
+    "role": "Erwachsene mit ADHS",
+    "metaTitle": "KI-Assistent für Erwachsene mit ADHS: merkt sich alles",
+    "metaDescription": "Ein persönlicher Assistent für Erwachsene mit ADHS: harijiPA macht aus E-Mails Aufgaben, schreibt Ihnen, bevor etwas untergeht, und merkt sich Ihre Zusagen.",
+    "keywords": [
+      "KI-Assistent ADHS",
+      "bester KI-Assistent bei ADHS",
+      "persönlicher Assistent ADHS Erwachsene",
+      "persönlicher KI-Assistent für ADHS",
+      "ADHS App Erwachsene",
+      "KI für Erwachsene mit ADHS",
+      "KI exekutive Funktionen",
+      "KI Aufgabenmanager ADHS",
+      "KI-Assistent für Berufstätige mit ADHS"
+    ],
+    "intro": "Der beste KI-Assistent bei ADHS ist einer, bei dem Sie nicht daran denken müssen, ihn zu benutzen. Genau so arbeitet harijiPA: Es macht aus den Bitten, die in Ihren E-Mails untergehen, Aufgaben, schreibt Ihnen per WhatsApp, Telegram oder iMessage, wenn etwas fällig ist, und merkt sich, was Sie ihm erzählt haben – damit Ihr Arbeitsgedächtnis nicht das einzige System ist, das Ihren Tag zusammenhält. Sie sprechen ganz normal mit harijiPA oder schicken eine Sprachnachricht, und Sie können es so einrichten, dass das Wichtige passiert, ohne dass Sie überhaupt eine App öffnen.",
+    "painPoints": [
+      "Aufgaben, die mitten im Gespräch oder in einer beiläufigen E-Mail auftauchen, sind weg, sobald die Aufmerksamkeit weiterwandert",
+      "Der Stapel ungelesener E-Mails wächst schneller als die Motivation, sich ihm zu stellen, bis das Ausweichen zum Normalfall wird",
+      "Nachfassaktionen werden vergessen – nicht weil sie unwichtig sind, sondern weil nichts sie im richtigen Moment hochgeholt hat",
+      "Der Hyperfokus zieht Sie tief in unwichtige Arbeit, während sich Dringendes unbemerkt stapelt",
+      "Eine Liste mit vierzig gleichrangigen Aufgaben öffnen und keine Ahnung haben, wo man anfangen soll"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Aufgaben aus E-Mails und Chats erfasst",
+        "description": "Richten Sie einmal einen Workflow ein, und harijiPA durchsucht neue Gmail- oder Slack-Nachrichten nach Dingen, um die man Sie gebeten hat, und trägt sie mit Datum in die harijiPA-Aufgaben oder in Todoist ein. Erfasst wird auch dann, wenn Sie sich nie etwas notiert haben."
+      },
+      {
+        "title": "Erinnerungen dort, wo Sie sie wirklich sehen",
+        "description": "Erinnerungen und Workflow-Ergebnisse kommen in der Messenger-App Ihrer Wahl an. So erreicht Sie der Anstoß auf dem Handy, auf das Sie ohnehin schauen, statt in einer Aufgaben-App, die Sie vergessen zu öffnen."
+      },
+      {
+        "title": "Ein Startpunkt am Morgen statt einer Wand aus Aufgaben",
+        "description": "Bitten Sie harijiPA, Ihren Tag zu planen, oder lassen Sie das jeden Morgen automatisch geschehen: harijiPA sieht sich Kalender, Fristen und offene Aufgaben an und gibt Ihnen eine kurze Liste, womit Sie anfangen."
+      },
+      {
+        "title": "Ein Posteingang, dem Sie sich nicht allein stellen müssen",
+        "description": "harijiPA fasst zusammen, was eingegangen ist, zieht die wenigen Nachrichten heraus, die Sie brauchen, und entwirft Antworten auf den Rest – aus dem Stapel wird eine Handvoll Entscheidungen."
+      },
+      {
+        "title": "Erfassen so schnell wie der Gedanke",
+        "description": "Tippen Sie es, sagen Sie es im Sprachmodus oder schicken Sie eine Sprachnachricht über WhatsApp oder Telegram. harijiPA erkennt die Aufgabe, das Fälligkeitsdatum und wohin sie gehört – das Erfassen dauert Sekunden."
+      },
+      {
+        "title": "Ein Gedächtnis, das Sie nicht selbst tragen müssen",
+        "description": "harijiPA merkt sich Ihre Vorlieben, die Menschen, mit denen Sie arbeiten, und was Sie zugesagt haben, und bringt es zurück, wenn es zählt. Jede Erinnerung können Sie in den Einstellungen einsehen oder löschen."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Was ist der beste KI-Assistent bei ADHS?",
+        "answer": "Suchen Sie einen, der die Zahl der Dinge verringert, an die Sie denken müssen. harijiPA erfasst Aufgaben aus Ihren E-Mails und Chats, erreicht Sie in der Messenger-App, die Sie ohnehin nutzen, und merkt sich den Kontext für Sie. Ein Aufgabenmanager, der darauf wartet, dass Sie ihn öffnen, ist nur eine weitere Sache, an die Sie denken müssen."
+      },
+      {
+        "question": "Gibt es einen persönlichen Assistenten für Erwachsene mit ADHS?",
+        "answer": "Ja. harijiPA ist ein persönlicher Assistent, dem Sie schreiben oder mit dem Sie sprechen: Es verwaltet E-Mails, Kalender und Aufgaben, schickt Ihnen Erinnerungen per WhatsApp, Telegram oder iMessage und behält im Blick, was Sie zugesagt haben."
+      },
+      {
+        "question": "Was unterscheidet harijiPA von einem normalen Aufgabenmanager für ADHS?",
+        "answer": "Die meisten Aufgabenmanager setzen voraus, dass Sie daran denken, sie zu öffnen, und Aufgaben von Hand eintragen – genau der Schritt, der bei ADHS hakt. harijiPA holt Aufgaben aus Ihren E-Mails und Chats, klärt mit Ihnen, was dringend ist, und kommt mit Erinnerungen zu Ihnen, statt darauf zu warten, dass Sie nachsehen."
+      },
+      {
+        "question": "Kann harijiPA helfen, wenn ich meine E-Mails vor mir herschiebe?",
+        "answer": "Ja. harijiPA fasst Ihren Gmail- oder Outlook-Posteingang zusammen, sucht die Nachrichten heraus, die Sie brauchen, und entwirft Antworten auf die Routinenachrichten. So stehen Sie vor einer kurzen Liste von Entscheidungen statt vor dem ganzen Stapel."
+      },
+      {
+        "question": "Funktioniert harijiPA mit den Tools, die ich schon nutze?",
+        "answer": "harijiPA verbindet sich mit Gmail, Outlook, Google Calendar, Slack, Todoist, Notion und vielen weiteren Tools und arbeitet direkt darin. Sie müssen also nicht auf ein neues System umsteigen, um davon zu profitieren."
+      },
+      {
+        "question": "Wie kann KI Erwachsenen mit ADHS helfen?",
+        "answer": "KI hilft vor allem bei dem, was ADHS am schwersten macht: sich erinnern, anfangen und dranbleiben. harijiPA macht aus E-Mails und Nachrichten Aufgaben, zerlegt ein großes Ziel in Schritte, schickt Ihnen Erinnerungen per WhatsApp oder Telegram, bevor etwas untergeht, und merkt sich Ihre Zusagen, damit Sie sie nicht im Kopf behalten müssen."
+      }
+    ]
+  },
+  "chiefs-of-staff": {
+    "title": "harijiPA for Chiefs of Staff",
+    "role": "Chiefs of Staff",
+    "metaTitle": "KI-Assistent für Chiefs of Staff: Briefings und To-dos",
+    "metaDescription": "Das Chefbüro im Griff, ohne jedem Thread nachzulaufen. harijiPA erstellt Briefings, zieht To-dos aus allen Kanälen und entwirft Stakeholder-Updates.",
+    "keywords": [
+      "ai chief of staff app",
+      "ai for chiefs of staff",
+      "ai assistant for chief of staff",
+      "chief of staff productivity tool",
+      "ai executive support tool",
+      "ai for cxo support",
+      "chief of staff ai assistant",
+      "ai tool for chief of staff",
+      "executive operations ai",
+      "ai for executive office management"
+    ],
+    "intro": "A Chief of Staff is only as effective as their ability to hold context across the entire organization at once — which means any tool that reduces the manual overhead of tracking, briefing, and following up is a direct force multiplier on leadership impact. harijiPA acts as that force multiplier: pulling context from the executive's calendar, inbox, and communication channels to prepare briefings before meetings happen, extract action items the moment a meeting ends, and keep stakeholders informed without the CoS writing every update by hand.",
+    "painPoints": [
+      "Back-to-back executive meetings leave zero buffer for preparation, so briefings get skipped or rushed even when the stakes are high",
+      "Action items scatter across emails, Slack threads, and meeting notes with no single system pulling them into an accountable list",
+      "Keeping cross-functional stakeholders informed requires writing essentially the same update in five different places",
+      "Managing the executive's inbox and calendar simultaneously while also running your own operational workload creates constant context collapse",
+      "Losing the thread on 10+ active initiatives when context switches happen every 20 minutes across a typical CoS day"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Pre-Meeting Briefing Generation",
+        "description": "harijiPA reads the executive's upcoming calendar events, pulls relevant email threads and Notion documents, and generates a structured briefing — attendees, context, open action items, and suggested talking points — before each meeting begins."
+      },
+      {
+        "title": "Action Item Extraction from All Comms",
+        "description": "harijiPA monitors Gmail, Slack, and meeting transcripts to extract explicit and implied action items, assigns owners, and syncs them to Todoist or Notion — so nothing falls through the cracks after a meeting ends."
+      },
+      {
+        "title": "Automated Stakeholder Update Drafts",
+        "description": "harijiPA drafts status update emails and Slack messages for cross-functional stakeholders based on current project state, reducing the time spent writing repetitive updates across initiatives from hours to minutes."
+      },
+      {
+        "title": "Executive Inbox Management",
+        "description": "harijiPA triages the executive's Gmail inbox, flags messages that need a decision, drafts responses for routine communications, and surfaces time-sensitive threads — enabling the CoS to manage the exec's email without reading every message individually."
+      },
+      {
+        "title": "Cross-Tool Task Coordination",
+        "description": "With deep integrations via MCP, harijiPA connects Gmail, Google Calendar, Slack, Notion, and Todoist into a unified operational layer — so the CoS can track deliverables, deadlines, and decisions across tools from a single interface."
+      },
+      {
+        "title": "Open source und selbst hostbar",
+        "description": "harijiPA ist open source (MIT), und gewinnorientierte Unternehmen mit Anforderungen an die Datenresidenz können harijiPA unter der MIT-Lizenz selbst hosten. Die verwaltete Version kostet im Pro-Tarif {{PRO_MONTHLY_PRICE}} $/Monat pro Person."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA actually prepare briefings before meetings automatically?",
+        "answer": "Yes. harijiPA reads the executive's Google Calendar, identifies upcoming meetings, pulls relevant email threads and documents from connected tools, and generates a structured briefing including attendee context, open items, and suggested talking points. The briefing is delivered before the meeting starts so preparation happens even on days when there's no buffer time."
+      },
+      {
+        "question": "How does harijiPA handle action item tracking across tools like email, Slack, and meetings?",
+        "answer": "harijiPA monitors all connected communication channels simultaneously and extracts action items — explicit requests, implied commitments, and flagged follow-ups — as they surface. It syncs these to Todoist or Notion with owner and due date context, creating a single accountable list that doesn't require manual curation after every conversation."
+      },
+      {
+        "question": "Is harijiPA appropriate for managing a C-suite executive's sensitive communications?",
+        "answer": "harijiPA ist open source (MIT), und Ihr Unternehmen kann harijiPA unter der MIT-Lizenz selbst hosten und vollständig innerhalb der eigenen Infrastruktur ohne Datenzugriff Dritter betreiben. Für Organisationen, die volle Kontrolle über die Kommunikation der Geschäftsführung brauchen, bietet dieses Self-Hosting vollständige Datensouveränität. Der verwaltete Pro-Tarif für {{PRO_MONTHLY_PRICE}} $/Monat steht ebenfalls für Teams bereit, denen eine gehostete Lösung genügt."
+      }
+    ]
+  },
+  "virtual-assistants": {
+    "title": "harijiPA for Virtual Assistants",
+    "role": "Virtual Assistants",
+    "metaTitle": "KI-Assistent für virtuelle Assistenten: Mehrere Kunden",
+    "metaDescription": "Mehr Kunden ohne mehr Stunden. harijiPA managt das Postfach jedes Kunden, entwirft Routineantworten mit Kontext, plant Termine und verfolgt Deliverables.",
+    "keywords": [
+      "ai for virtual assistants",
+      "ai tools for virtual assistants",
+      "ai assistant for vas",
+      "virtual assistant productivity tool",
+      "ai va tools",
+      "best ai for vas",
+      "ai for online business management",
+      "virtual assistant ai automation",
+      "ai tool for virtual assistants",
+      "ai assistant for remote work"
+    ],
+    "intro": "The ceiling on a VA's income is almost always capacity — there are only so many hours in a day to track tasks, write emails, and coordinate schedules across multiple clients. harijiPA raises that ceiling by automating the repeatable parts of VA work: drafting routine client communications, managing multi-client inboxes, handling scheduling coordination, and tracking deliverables across client contexts. The result is more time for the high-judgment work that actually requires a skilled human, and room to take on additional clients without the workload scaling linearly.",
+    "painPoints": [
+      "Manually tracking tasks, deadlines, and deliverables across three to five client contexts in parallel with no shared system",
+      "Writing essentially the same category of email — meeting confirmations, follow-up nudges, scheduling requests — over and over for different clients",
+      "Scheduling coordination eats a disproportionate share of the day: finding times, sending invites, handling reschedules, chasing confirmations",
+      "Context collapse when switching between clients mid-day, leading to errors, missed details, or time wasted re-reading threads to reorient",
+      "Billing hours on tasks that are fully automatable, which is both inefficient for the VA and a difficult value conversation with cost-conscious clients"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Multi-Client Inbox Management",
+        "description": "harijiPA manages Gmail inboxes across multiple client accounts, triaging messages by client and urgency, drafting responses for routine communications, and surfacing items that need a human decision — so no client inbox becomes a neglected pile."
+      },
+      {
+        "title": "Routine Email Drafting with Client Context",
+        "description": "harijiPA drafts client-specific emails — meeting confirmations, follow-up nudges, status updates, scheduling requests — using each client's tone, context, and history, reducing the repetitive writing load without producing generic copy."
+      },
+      {
+        "title": "Scheduling Automation Across Client Calendars",
+        "description": "harijiPA handles the full scheduling loop for multiple client Google Calendars: finding available times, sending invites, managing reschedules, and following up on unconfirmed meetings — without the VA manually coordinating each exchange."
+      },
+      {
+        "title": "Deliverable Tracking Across Clients",
+        "description": "harijiPA extracts commitments and deadlines from client emails and Slack messages, syncs them to Todoist or Notion organized by client, and surfaces upcoming due dates proactively — replacing the manual spreadsheet or sticky note system."
+      },
+      {
+        "title": "Integration with Client Tools via MCP",
+        "description": "With deep integrations via MCP, harijiPA connects to the tools each client already uses — Notion, Slack, Todoist, Google Workspace — so the VA can operate within the client's existing stack rather than asking every client to adopt something new."
+      },
+      {
+        "title": "Open source und selbst hostbar",
+        "description": "harijiPA ist open source (MIT) und für persönliche oder kommerzielle Nutzung kostenlos selbst hostbar. Die gehostete Version kostet {{PRO_MONTHLY_PRICE}} $/Monat pro Person, ohne Preise pro Kunde, die mit wachsendem Kundenstamm die Marge auffressen."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Can harijiPA manage inboxes for multiple clients at once?",
+        "answer": "Yes. harijiPA connects to multiple Gmail accounts simultaneously, triages each inbox independently with client-specific context, and drafts responses in each client's voice. Switching between client contexts is handled by harijiPA rather than requiring the VA to manually re-read threads and reorient each time."
+      },
+      {
+        "question": "Will harijiPA make me less valuable to clients by automating my work?",
+        "answer": "harijiPA automates the repeatable, low-judgment tasks — scheduling, routine email drafting, deliverable tracking — which frees your time for the work clients actually pay a premium for: relationship management, judgment calls, complex coordination, and proactive problem-solving. Automation of the grind makes the high-value work more visible, not less."
+      },
+      {
+        "question": "How does harijiPA handle client confidentiality?",
+        "answer": "harijiPA ist open source (MIT). Für den gewerblichen Einsatz können Sie harijiPA unter der MIT-Lizenz selbst hosten und auf Ihrer eigenen Infrastruktur ohne Zugriff Dritter auf Kundendaten betreiben. Für VAs, die sensible Kundenkommunikation verwalten, bietet das vollständige Datenkontrolle. Der verwaltete Pro-Tarif für {{PRO_MONTHLY_PRICE}} $/Monat steht ebenfalls für VAs bereit, denen eine gehostete Lösung genügt."
+      }
+    ]
+  },
+  "small-business-owners": {
+    "title": "harijiPA für Kleinunternehmer",
+    "role": "Kleinunternehmer",
+    "metaTitle": "KI-Assistent für Kleinunternehmer: Büroarbeit abgeben",
+    "metaDescription": "harijiPA entwirft Antworten an Kunden, bucht Termine, behält Nachfassaktionen im Blick und erinnert Sie per WhatsApp – damit Büroarbeit nicht Ihre Abende frisst.",
+    "keywords": [
+      "KI-Assistent für Kleinunternehmer",
+      "KI-Assistent für kleine Unternehmen",
+      "KI für Selbstständige",
+      "virtueller Assistent für Kleinunternehmen",
+      "KI-Assistent für Unternehmer",
+      "KI Büroassistent",
+      "bester KI-Assistent für kleine Unternehmen"
+    ],
+    "intro": "Wer ein kleines Unternehmen führt, ist gleichzeitig Empfang, Terminplanung und Mahnwesen. harijiPA ist ein KI-Assistent, der diese Verwaltungsebene übernimmt: Er liest Ihre E-Mails und entwirft die Routineantworten, bucht und verschiebt Termine in Ihrem Kalender, macht aus jedem „Ich melde mich“ eine Aufgabe mit Datum und schreibt Ihnen per WhatsApp, Telegram oder iMessage, wenn etwas Sie braucht. Er arbeitet in den Tools, für die Sie ohnehin bezahlen, statt Sie zum Wechsel zu zwingen.",
+    "painPoints": [
+      "E-Mails von Kunden und Lieferanten stapeln sich, während Sie die eigentliche Arbeit machen, und Antworten gehen Tage zu spät raus",
+      "Ein Telefontermin kostet vier Nachrichten, weil niemand Ihren Kalender sieht",
+      "Angebote, Rechnungen und versprochene Rückrufe gehen unter, weil die Erinnerung nur in Ihrem Kopf existierte",
+      "Sie führen das Geschäft vom Handy aus, aber jedes Tool will Sie am Laptop",
+      "Eine Assistenz einzustellen ist teuer, und die Einarbeitung kostet Zeit, die Sie nicht haben"
+    ],
+    "howGaiaHelps": [
+      {
+        "title": "Routine-E-Mails werden für Sie beantwortet",
+        "description": "harijiPA liest Ihren Gmail- oder Outlook-Posteingang, fasst zusammen, was eingegangen ist, und entwirft Antworten auf Routinenachrichten: Verfügbarkeit, Preisfragen, die Sie schon einmal beantwortet haben, Bestätigungen. Sie geben frei und senden – oder lassen harijiPA senden."
+      },
+      {
+        "title": "Termine ohne Hin und Her",
+        "description": "Bitten Sie harijiPA, einen Termin mit einem Kunden zu finden: harijiPA prüft Ihren Google Calendar, schlägt Zeitfenster vor, legt den Termin an und verschickt die Einladung. Einen Termin zu verschieben ist eine einzige Nachricht."
+      },
+      {
+        "title": "Nachfassen, ohne selbst daran denken zu müssen",
+        "description": "Sagen Sie harijiPA, dass am Donnerstag ein Angebot nachgefasst werden soll, und daraus wird eine Aufgabe mit Fälligkeitsdatum. Richten Sie einmal einen Workflow ein, und jede E-Mail, in der jemand etwas von Ihnen möchte, wird automatisch zur Aufgabe."
+      },
+      {
+        "title": "Alles vom Handy aus steuern",
+        "description": "Schreiben Sie harijiPA zwischen zwei Aufträgen per WhatsApp, Telegram oder iMessage. Schicken Sie eine Sprachnachricht über WhatsApp oder Telegram, und sie wird transkribiert und umgesetzt; Erinnerungen und Workflow-Ergebnisse landen im selben Chat."
+      },
+      {
+        "title": "Der Wochenüberblick ohne eigene Reports",
+        "description": "Ein geplanter Workflow kann jeden Montagmorgen die offenen Vorgänge, anstehenden Termine und überfälligen Aufgaben der Woche zusammenfassen – aus Ihren E-Mails, Ihrem Kalender und Google Sheets."
+      },
+      {
+        "title": "harijiPA kennt Ihre Kunden und Lieferanten",
+        "description": "harijiPA merkt sich langfristig, mit wem Sie arbeiten und wie Sie Dinge erledigt haben möchten. Sie müssen also nie wieder erklären, wer Ihr Steuerberater ist oder wie Sie E-Mails unterschreiben. Jede Erinnerung ist in den Einstellungen sichtbar und bearbeitbar."
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Was kann ein KI-Assistent für Kleinunternehmer tun?",
+        "answer": "Die Verwaltungsarbeit, die Ihren Tag auffrisst: E-Mails sortieren und Antworten entwerfen, Termine planen und verschieben, eine Liste mit datierten Nachfassaktionen führen und Ihnen Erinnerungen schicken. harijiPA erledigt das in Ihren bestehenden E-Mail-, Kalender- und Aufgaben-Tools und kann wiederkehrende Aufgaben nach Zeitplan ausführen."
+      },
+      {
+        "question": "Ersetzt harijiPA eine virtuelle Assistenz?",
+        "answer": "Bei Posteingang, Kalender und Nachfassen deckt harijiPA vieles von dem ab, wofür Inhaber eine virtuelle Assistenz einstellen – und ist rund um die Uhr verfügbar. harijiPA führt keine Telefonate, übernimmt keine physischen Aufgaben und ersetzt nicht Ihr Urteilsvermögen in Kundenbeziehungen."
+      },
+      {
+        "question": "Kann mein ganzes Team harijiPA nutzen?",
+        "answer": "Jede Person nutzt harijiPA mit ihrem eigenen Konto und ihren eigenen verbundenen Tools. Für einen teamweiten Plan wenden Sie sich wegen Enterprise an das harijiPA-Team."
+      },
+      {
+        "question": "Sind die Daten meiner Kunden sicher?",
+        "answer": "Sie entscheiden, welche Konten Sie verbinden, können eine Freigabe verlangen, bevor harijiPA etwas sendet oder löscht, und können alles, was harijiPA sich merkt, einsehen oder löschen. Inhalte werden von Anbietern von KI-Modellen verarbeitet, um Antworten zu erzeugen, wie in der Datenschutzerklärung beschrieben."
+      },
+      {
+        "question": "Kann KI Verwaltungsaufgaben für ein kleines Unternehmen automatisieren?",
+        "answer": "Einen Großteil der Arbeit in Postfach und Kalender, ja. harijiPA entwirft Antworten auf Kunden-E-Mails, bucht und verschiebt Termine, behält offene Nachfassaktionen im Blick und erledigt wiederkehrende Verwaltung wie eine wöchentliche Zusammenfassung nach Zeitplan. Ihre Marketingkampagnen oder Ihre Buchhaltung übernimmt harijiPA nicht."
+      }
+    ]
+  }
+}

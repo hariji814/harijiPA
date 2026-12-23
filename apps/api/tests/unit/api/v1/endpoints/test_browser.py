@@ -1,0 +1,588 @@
+"""Cover observability and contract details for app/api/v1/endpoints/browser.py.
+
+test_browser_endpoints.py pins happy paths and HTTP status codes. This file pins
+what those tests do not assert on: exact error text, wide-event context, audit
+trail, and exact arguments passed to each service seam.
+
+Wide-event fields are read back through a real boundary, captured_wide_event,
+since log.set is discarded outside a boundary.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+from unittest.mock import AsyncMock, call, patch
+
+import fakeredis.aioredis
+from fastapi import HTTPException
+from fastapi.routing import APIRoute
+from httpx import AsyncClient
+import pytest
+from tests.conftest import FAKE_USER
+from tests.helpers import captured_wide_event
+
+from app.api.v1.dependencies.oauth_dependencies import get_user_id
+from app.api.v1.endpoints import browser as browser_ep, browser_live_view as live_view_ep
+from app.config.settings import settings
+from app.constants.browser import (
+    BROWSER_HANDOFF_GONE_DETAIL,
+    BROWSER_HANDOFF_NOT_OWNED_DETAIL,
+    BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
+    BrowserEngine,
+    HandoffDecision,
+    HandoffMode,
+    HandoffStatus,
+    SensitiveCategory,
+)
+from app.constants.chat import ConversationSource
+from app.db.repositories.conversations import conversation_repository
+from app.models.conversation_send_models import SendMessageRequest
+from app.models.user_models import AuthenticatedUser
+from app.schemas.browser import BrowserLoginResponse, HandoffDecisionRequest
+from app.services.browser import handoff_buttons, host_client, live
+from app.services.browser.live_code import mint_live_code
+from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import (
+    BrowserRecord,
+    PendingHandoff,
+    load_record,
+    save_record,
+)
+from app.services.browser.takeover_token import (
+    TAKEOVER_TOKEN_TTL_SECONDS,
+    takeover_token_ttl_seconds,
+    verify_takeover_token,
+)
+from app.utils.errors import ConversationNotFoundError
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.browser import BrowserHandoffResolved
+
+pytestmark = pytest.mark.unit
+
+USER_ID = "6812f0b3c9a14e2b7d5a91cc"
+
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+
+
+class _SinkRecorder:
+    """Stand in for the loguru sink so real-time lines become assertable.
+
+    log.info and log.audit write through the module-level _loguru global;
+    patching it is the only way to see the info line, which never reaches
+    the wide event.
+    """
+
+    def __init__(self) -> None:
+        self.lines: list[tuple[str, str, dict[str, Any]]] = []
+        self._bound: dict[str, Any] = {}
+
+    def opt(self, **_kwargs: Any) -> _SinkRecorder:
+        return self
+
+    def bind(self, **kwargs: Any) -> _SinkRecorder:
+        self._bound = kwargs
+        return self
+
+    def info(self, message: str) -> None:
+        self.lines.append(("INFO", message, dict(self._bound)))
+
+    def log(self, level: str, message: str) -> None:
+        self.lines.append((level, message, dict(self._bound)))
+
+    def __getattr__(self, name: str) -> Any:
+        return lambda *_a, **_k: None
+
+    def at(self, level: str) -> list[tuple[str, dict[str, Any]]]:
+        """Return the (message, bound fields) pairs emitted at level."""
+        return [(msg, fields) for lvl, msg, fields in self.lines if lvl == level]
+
+
+@asynccontextmanager
+async def _recorded() -> AsyncIterator[tuple[dict[str, Any], _SinkRecorder]]:
+    """Return a real wide-event boundary plus a capture of the real-time log lines."""
+    recorder = _SinkRecorder()
+    with patch("shared.py.wide_events._loguru", recorder):
+        async with captured_wide_event() as event:
+            yield event, recorder
+
+
+def _make_login(domain: str) -> BrowserLoginResponse:
+    return BrowserLoginResponse(
+        domain=domain,
+        updated_at=datetime.now(UTC),
+        expires_at=None,
+        source=None,
+        source_browser=None,
+        source_ip=None,
+    )
+
+
+def _browser_record(session_id: str, user_id: str = USER_ID) -> BrowserRecord:
+    return BrowserRecord(
+        user_id=user_id,
+        host=BrowserHostSession(
+            session_id=session_id,
+            cdp_url=f"ws://host/cdp/{session_id}",
+            host_url="http://host",
+            engine=BrowserEngine.CHROMIUM,
+            live_ws=f"ws://host/live/{session_id}",
+            start_domain="shop.test",
+        ),
+        task="Apply",
+        source=ConversationSource.TELEGRAM,
+        opened_at=0.0,
+    )
+
+
+_HANDOFF = "h1"
+
+
+@dataclass
+class _ButtonWorld:
+    """What the buttons reach: the messages sent to the conversation, as whom, and the Stops pressed."""
+
+    sent: list[tuple[str, str, str, str]] = field(default_factory=list)
+    stopped: list[tuple[str, str]] = field(default_factory=list)
+
+
+@pytest.fixture
+async def button_world(
+    fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
+) -> _ButtonWorld:
+    """Open c1's browser (a Telegram chat) waiting on a sign-in handoff, over fakeredis."""
+    world = _ButtonWorld()
+
+    async def _send(
+        conversation_id: str,
+        user: AuthenticatedUser,
+        body: SendMessageRequest,
+        surface: ConversationSource,
+    ) -> None:
+        world.sent.append((conversation_id, body.text, surface, user.user_id))
+
+    async def _source(conversation_id: str, *, user_id: str) -> ConversationSource | None:
+        return (
+            ConversationSource.TELEGRAM if (conversation_id, user_id) == ("c1", USER_ID) else None
+        )
+
+    async def _stop(conversation_id: str, user_id: str) -> None:
+        world.stopped.append((conversation_id, user_id))
+
+    # A settle's write holds the host context as long as the record lives; no host runs here.
+    monkeypatch.setattr(host_client, "renew_session_lease", AsyncMock())
+    monkeypatch.setattr(handoff_buttons, "send_message", _send)
+    monkeypatch.setattr(handoff_buttons, "press_stop", _stop)
+    monkeypatch.setattr(conversation_repository, "get_source", _source)
+    waiting = _browser_record("sess-1")
+    waiting.handoff = PendingHandoff(
+        handoff_id=_HANDOFF,
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url="https://accounts.test/login",
+    )
+    await save_record("c1", waiting)
+    return world
+
+
+class TestDecideBrowserHandoff:
+    async def test_done_settles_it_and_starts_the_executors_next_run_with_the_users_words(
+        self, button_world: _ButtonWorld
+    ) -> None:
+        """A3: Done settled a Redis wait the blocked run read; now it is the user's message, which starts the next run."""
+        payload = HandoffDecisionRequest(decision=HandoffDecision.CONTINUE, message="skip it")
+
+        async with captured_wide_event() as event:
+            resp = await browser_ep.decide_browser_handoff(_HANDOFF, payload, USER_ID)
+
+        assert (resp.handoff_id, resp.status) == (_HANDOFF, HandoffStatus.COMPLETED)
+        assert event["user"] == {"id": USER_ID}
+        assert event["browser"] == {
+            "handoff_id": _HANDOFF,
+            "decision": "continue",
+            "handoff_status": "completed",
+        }
+        waiting = await load_record("c1")
+        assert waiting is not None
+        assert waiting.handoff is None
+        assert "accounts.test" in waiting.host.login_domains
+        assert button_world.sent == [
+            (
+                "c1",
+                "[From the browser handoff card] continue: skip it",
+                ConversationSource.TELEGRAM,
+                USER_ID,
+            )
+        ]
+        assert button_world.stopped == []
+
+    async def test_a_second_tap_finds_the_handoff_gone(self, button_world: _ButtonWorld) -> None:
+        payload = HandoffDecisionRequest(decision=HandoffDecision.CONTINUE)
+        await browser_ep.decide_browser_handoff(_HANDOFF, payload, USER_ID)
+
+        with pytest.raises(HTTPException) as exc:
+            await browser_ep.decide_browser_handoff(_HANDOFF, payload, USER_ID)
+
+        assert (exc.value.status_code, exc.value.detail) == (410, BROWSER_HANDOFF_GONE_DETAIL)
+        assert len(button_world.sent) == 1
+
+    @pytest.mark.parametrize(
+        ("handoff_id", "user_id", "code", "detail"),
+        [
+            (_HANDOFF, "intruder", 403, BROWSER_HANDOFF_NOT_OWNED_DETAIL),
+            ("other", USER_ID, 410, BROWSER_HANDOFF_GONE_DETAIL),
+            ("gone", USER_ID, 410, BROWSER_HANDOFF_GONE_DETAIL),
+        ],
+    )
+    async def test_another_users_or_a_gone_handoff_is_refused(
+        self,
+        button_world: _ButtonWorld,
+        handoff_id: str,
+        user_id: str,
+        code: int,
+        detail: str,
+    ) -> None:
+        payload = HandoffDecisionRequest(decision=HandoffDecision.CANCEL)
+
+        with pytest.raises(HTTPException) as exc:
+            await browser_ep.decide_browser_handoff(handoff_id, payload, user_id)
+
+        assert (exc.value.status_code, exc.value.detail) == (code, detail)
+        assert (button_world.sent, button_world.stopped) == ([], [])
+        waiting = await load_record("c1")
+        assert waiting is not None and waiting.handoff is not None
+
+    async def test_stop_task_on_the_live_page_is_a_stop_of_the_conversation(
+        self, button_world: _ButtonWorld
+    ) -> None:
+        """A3: Stop task settled the Redis wait; now it goes through the normal Stop, which releases the browser."""
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF)
+        payload = HandoffDecisionRequest(decision=HandoffDecision.CANCEL)
+
+        async with captured_wide_event() as event:
+            resp = await live_view_ep.decide_live_view_handoff(code, payload)
+
+        assert (resp.handoff_id, resp.status) == (_HANDOFF, HandoffStatus.CANCELLED)
+        assert event["browser"] == {
+            "operation": "live_view_decision",
+            "decision": "cancel",
+            "handoff_id": _HANDOFF,
+            "handoff_status": "cancelled",
+        }
+        assert button_world.stopped == [("c1", USER_ID)]
+        assert button_world.sent == []
+        # Settled, the link no longer opens anything.
+        with pytest.raises(HTTPException) as exc:
+            await live_view_ep.decide_live_view_handoff(code, payload)
+        assert (exc.value.status_code, exc.value.detail) == (
+            404,
+            BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
+        )
+
+    async def test_a_decision_is_counted_once_as_the_users(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: list[tuple[object, ...]] = []
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
+
+        await handoff_buttons.decide_handoff_by_button(
+            _HANDOFF, HandoffDecision.CANCEL, USER_ID, None
+        )
+
+        assert captured == [
+            (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=False))
+        ]
+
+    async def test_a_decision_with_a_note_is_counted_as_carrying_one(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: list[tuple[object, ...]] = []
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
+
+        await handoff_buttons.decide_handoff_by_button(
+            _HANDOFF, HandoffDecision.CANCEL, USER_ID, "  too slow  "
+        )
+
+        assert captured == [
+            (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=True))
+        ]
+
+    async def test_a_done_whose_conversation_is_gone_names_that_conversation(
+        self, button_world: _ButtonWorld
+    ) -> None:
+        orphan = _browser_record("sess-2")
+        orphan.handoff = PendingHandoff(
+            handoff_id="h2",
+            category=SensitiveCategory.NONE,
+            mode=HandoffMode.TAKE_OVER,
+            url="https://shop.test/",
+        )
+        await save_record("c-gone", orphan)
+
+        with pytest.raises(ConversationNotFoundError) as refused:
+            await handoff_buttons.decide_handoff_by_button(
+                "h2", HandoffDecision.CONTINUE, USER_ID, None
+            )
+
+        assert refused.value.meta == {"conversation_id": "c-gone"}
+        assert button_world.sent == []
+
+    async def test_a_live_page_whose_handoff_is_gone_says_so(
+        self, button_world: _ButtonWorld
+    ) -> None:
+        code = await mint_live_code("sess-1", USER_ID, "expired")
+
+        with pytest.raises(HTTPException) as exc:
+            await live_view_ep.decide_live_view_handoff(
+                code, HandoffDecisionRequest(decision=HandoffDecision.CONTINUE)
+            )
+
+        assert (exc.value.status_code, exc.value.detail) == (410, BROWSER_HANDOFF_GONE_DETAIL)
+
+
+# ---------------------------------------------------------------------------
+# GET /browser/sessions/{session_id}/live-view-token
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def takeover_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "BROWSER_TAKEOVER_TOKEN_SECRET", "x" * 40, raising=False)
+
+
+@pytest.mark.usefixtures("takeover_secret")
+class TestGetLiveViewToken:
+    async def test_the_owner_gets_a_token_for_that_session_alone(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        await save_record("c1", _browser_record("sess-1", "user-1"))
+
+        async with captured_wide_event() as event:
+            resp = await browser_ep.get_live_view_token("sess-1", "user-1")
+
+        claims = verify_takeover_token(resp.token)
+        assert (claims.session_id, claims.user_id) == ("sess-1", "user-1")
+        # The lifetime the card renews by is the one the token was minted with.
+        assert resp.expires_in == TAKEOVER_TOKEN_TTL_SECONDS
+        assert takeover_token_ttl_seconds(claims) > TAKEOVER_TOKEN_TTL_SECONDS - 5
+        assert event["user"] == {"id": "user-1"}
+        assert event["browser"] == {"session_id": "sess-1", "operation": "live_view_token"}
+
+    @pytest.mark.parametrize("owner", ["someone-else", None])
+    async def test_no_token_for_a_session_the_caller_does_not_own(
+        self, fake_redis: fakeredis.aioredis.FakeRedis, owner: str | None
+    ) -> None:
+        # Owned by user-1, but not the session asked about: ownership is of the requested one.
+        await save_record("c-other", _browser_record("sess-other", "user-1"))
+        if owner is not None:
+            await save_record("c1", _browser_record("sess-1", owner))
+
+        with pytest.raises(HTTPException) as refused:
+            await browser_ep.get_live_view_token("sess-1", "user-1")
+
+        assert (refused.value.status_code, refused.value.detail) == (
+            403,
+            "Not authorized for this session",
+        )
+
+
+# ---------------------------------------------------------------------------
+# GET /browser/logins
+# ---------------------------------------------------------------------------
+
+
+class TestListBrowserLoginsContract:
+    async def test_wide_event_records_the_operation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(browser_ep, "list_saved_logins", AsyncMock(return_value=[]))
+        async with _recorded() as (event, _recorder):
+            await browser_ep.list_browser_logins_endpoint(USER_ID)
+            assert event["user"] == {"id": USER_ID}
+            assert event["browser"] == {"operation": "list_logins"}
+
+    async def test_listing_leaves_an_audit_entry_with_the_count(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        logins = [_make_login("example.com"), _make_login("google.com")]
+        monkeypatch.setattr(browser_ep, "list_saved_logins", AsyncMock(return_value=logins))
+        async with _recorded() as (event, recorder):
+            await browser_ep.list_browser_logins_endpoint(USER_ID)
+            assert event["audit"] == [
+                {
+                    "msg": "browser logins listed",
+                    "actor": USER_ID,
+                    "resource": "browser/logins",
+                    "count": 2,
+                }
+            ]
+            assert recorder.at("AUDIT")[0][0] == "browser logins listed"
+
+    async def test_audit_count_tracks_an_empty_result(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(browser_ep, "list_saved_logins", AsyncMock(return_value=[]))
+        async with _recorded() as (event, _recorder):
+            await browser_ep.list_browser_logins_endpoint(USER_ID)
+            assert event["audit"][0]["count"] == 0
+
+    async def test_returns_the_domains_the_service_reported(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        logins = [_make_login("example.com"), _make_login("google.com")]
+        monkeypatch.setattr(browser_ep, "list_saved_logins", AsyncMock(return_value=logins))
+        result = await browser_ep.list_browser_logins_endpoint(USER_ID)
+        assert [login.domain for login in result] == ["example.com", "google.com"]
+
+
+# ---------------------------------------------------------------------------
+# DELETE /browser/logins/{domain}
+# ---------------------------------------------------------------------------
+
+
+class TestForgetBrowserLoginContract:
+    async def test_wide_event_records_operation_and_domain(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(browser_ep, "forget_saved_login", AsyncMock())
+        async with _recorded() as (event, _recorder):
+            await browser_ep.forget_browser_login_endpoint("example.com", USER_ID)
+            assert event["user"] == {"id": USER_ID}
+            assert event["browser"] == {"operation": "forget_login", "domain": "example.com"}
+
+    async def test_audit_entry_names_the_domain_as_the_resource(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(browser_ep, "forget_saved_login", AsyncMock())
+        async with _recorded() as (event, recorder):
+            await browser_ep.forget_browser_login_endpoint("github.com", USER_ID)
+            assert event["audit"] == [
+                {"msg": "browser login forgotten", "actor": USER_ID, "resource": "github.com"}
+            ]
+            assert recorder.at("AUDIT")[0][0] == "browser login forgotten"
+
+    async def test_failed_deletion_is_not_audited_as_done(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            browser_ep, "forget_saved_login", AsyncMock(side_effect=RuntimeError("mongo down"))
+        )
+        async with _recorded() as (event, _recorder):
+            with pytest.raises(RuntimeError, match="mongo down"):
+                await browser_ep.forget_browser_login_endpoint("github.com", USER_ID)
+            assert "audit" not in event
+
+
+# ---------------------------------------------------------------------------
+# DELETE /browser/logins
+# ---------------------------------------------------------------------------
+
+
+class TestClearBrowserLoginsContract:
+    async def test_wide_event_records_the_operation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(browser_ep, "forget_saved_login", AsyncMock())
+        async with _recorded() as (event, _recorder):
+            await browser_ep.clear_browser_logins_endpoint(USER_ID)
+            assert event["user"] == {"id": USER_ID}
+            assert event["browser"] == {"operation": "clear_logins"}
+
+    async def test_clearing_leaves_a_collection_scoped_audit_entry(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(browser_ep, "forget_saved_login", AsyncMock())
+        async with _recorded() as (event, recorder):
+            await browser_ep.clear_browser_logins_endpoint("user-abc")
+            assert event["audit"] == [
+                {"msg": "browser logins cleared", "actor": "user-abc", "resource": "browser/logins"}
+            ]
+            assert recorder.at("AUDIT")[0][0] == "browser logins cleared"
+
+    async def test_failed_clear_is_not_audited_as_done(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            browser_ep, "forget_saved_login", AsyncMock(side_effect=RuntimeError("mongo down"))
+        )
+        async with _recorded() as (event, _recorder):
+            with pytest.raises(RuntimeError, match="mongo down"):
+                await browser_ep.clear_browser_logins_endpoint(USER_ID)
+            assert "audit" not in event
+
+
+# ---------------------------------------------------------------------------
+# Route metadata — the decorators are part of the contract the web app sees
+# ---------------------------------------------------------------------------
+
+
+class TestRouteMetadata:
+    def _route(self, path: str, method: str) -> APIRoute:
+        for route in browser_ep.router.routes:
+            if isinstance(route, APIRoute) and route.path == path and method in route.methods:
+                return route
+        raise AssertionError(f"no {method} route for {path}")
+
+    @pytest.mark.parametrize(
+        ("path", "method"),
+        [
+            ("/browser/logins/{domain}", "DELETE"),
+            ("/browser/logins", "DELETE"),
+        ],
+    )
+    def test_deletions_answer_204(self, path: str, method: str) -> None:
+        assert self._route(path, method).status_code == 204
+
+    def test_reads_and_writes_use_the_expected_methods(self) -> None:
+        assert self._route("/browser/handoffs/{handoff_id}/decision", "POST") is not None
+        assert self._route("/browser/sessions/{session_id}/live-view-token", "GET") is not None
+        assert self._route("/browser/logins", "GET") is not None
+
+
+# ---------------------------------------------------------------------------
+# The authenticated user through the real dependency (not a hand-made dict)
+# ---------------------------------------------------------------------------
+
+
+class TestAuthenticatedUserThroughTheApp:
+    """get_current_user yields an AuthenticatedUser, never a dict.
+
+    These go through the mounted app so the real dependency result reaches the
+    handler; a handler that treats it as a mapping 500s here and nowhere else.
+    """
+
+    async def test_decision_with_a_note_returns_200_and_forwards_the_note(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        resolve = AsyncMock(return_value=HandoffStatus.COMPLETED)
+        monkeypatch.setattr(browser_ep, "decide_handoff_by_button", resolve)
+
+        resp = await client.post(
+            "/api/v1/browser/handoffs/h-1/decision",
+            json={"decision": "continue", "message": "skip the login"},
+        )
+
+        assert resp.status_code == 200
+        assert resp.json() == {"handoff_id": "h-1", "status": "completed"}
+        assert resolve.await_args == call(
+            "h-1", HandoffDecision.CONTINUE, FAKE_USER.user_id, "skip the login"
+        )
+
+    @pytest.mark.parametrize(
+        ("path", "method"),
+        [
+            ("/browser/handoffs/{handoff_id}/decision", "POST"),
+            ("/browser/sessions/{session_id}/live-view-token", "GET"),
+            ("/browser/import/token", "POST"),
+        ],
+    )
+    def test_user_id_comes_from_the_auth_dependency(self, path: str, method: str) -> None:
+        """A route resolving its own id from request.state is how the 500s got in."""
+        route = next(
+            r
+            for r in browser_ep.router.routes
+            if isinstance(r, APIRoute) and r.path == path and method in r.methods
+        )
+        assert [d.call for d in route.dependant.dependencies] == [get_user_id]

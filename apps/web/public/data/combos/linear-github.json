@@ -1,0 +1,68 @@
+{
+  "slug": "linear-github",
+  "toolA": "Linear",
+  "toolASlug": "linear",
+  "toolB": "GitHub",
+  "toolBSlug": "github",
+  "tagline": "Keep Linear issues and GitHub PRs perfectly synchronized",
+  "metaTitle": "Linear + GitHub Integration with harijiPA",
+  "metaDescription": "Connect Linear and GitHub with harijiPA, the open source AI assistant. Keep Linear issues and GitHub PRs perfectly synchronized.",
+  "keywords": [
+    "Linear GitHub integration",
+    "Linear GitHub sync",
+    "Linear GitHub automation",
+    "issue PR sync",
+    "engineering workflow automation"
+  ],
+  "intro": "Linear and GitHub are the two tools engineering teams rely on most. Linear for planning and tracking, GitHub for writing and reviewing code. When they're not synchronized, the overhead of keeping both current undermines the efficiency gains each tool provides. harijiPA makes them work as one unified engineering workflow.",
+  "useCases": [
+    {
+      "title": "Issue and PR sync across Linear and GitHub",
+      "description": "Linear issues and GitHub PRs stay aligned in both directions through trigger-fired updates. PR events update Linear, and Linear status changes can reflect in GitHub labels, keeping both views current."
+    },
+    {
+      "title": "Automated cycle tracking",
+      "description": "harijiPA tracks each issue from Linear creation through GitHub PR open, review, merge, and deployment, giving engineering leads full cycle time data without manual tracking."
+    },
+    {
+      "title": "Branch creation from Linear",
+      "description": "When a Linear issue moves to 'In Progress', harijiPA can create the corresponding GitHub branch automatically with the correct naming convention, saving engineers the branch setup step."
+    },
+    {
+      "title": "Review assignment from Linear metadata",
+      "description": "harijiPA assigns GitHub PR reviewers based on Linear issue metadata, the team that owns the component, the reviewers listed in the Linear issue, or rotation rules."
+    },
+    {
+      "title": "Deployment tracking",
+      "description": "GitHub deployment events trigger Linear issue status updates to 'Deployed', and harijiPA notifies the issue creator and stakeholders that their work is live."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Linear and GitHub to harijiPA",
+      "description": "Authorize harijiPA with your Linear workspace and GitHub organization. Select which teams, projects, and repositories to synchronize."
+    },
+    {
+      "step": "Configure sync rules and conventions",
+      "description": "Define your issue-PR linking convention, which Linear states correspond to which GitHub PR states, and any automation rules for review assignment or branch creation."
+    },
+    {
+      "step": "Ship with confidence in both tools",
+      "description": "Engineers work in GitHub. Product and engineering leads view progress in Linear. harijiPA keeps both accurate automatically."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Does harijiPA work with Linear's native GitHub integration?",
+      "answer": "harijiPA complements Linear's native integration by adding intelligence it lacks — like smart review assignment, cycle time tracking, deployment notifications, and cross-team analytics."
+    },
+    {
+      "question": "Can harijiPA handle monorepos with many packages mapping to different Linear teams?",
+      "answer": "Yes. harijiPA supports path-based routing in monorepos, mapping changes to different directories to different Linear teams so the right team sees activity relevant to their work."
+    },
+    {
+      "question": "How does harijiPA handle hotfix branches that skip normal workflow?",
+      "answer": "harijiPA detects hotfix branches by naming convention and applies expedited status transitions in Linear, moving issues directly from the backlog to deployed status when a hotfix is merged."
+    }
+  ]
+}

@@ -1,0 +1,268 @@
+import "./markdown.css";
+import Image from "next/image";
+import type React from "react";
+import { useMemo } from "react";
+import rehypeKatex from "rehype-katex";
+import remarkBreaks from "remark-breaks";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import remarkSmartypants from "remark-smartypants";
+import remarkSupersub from "remark-supersub";
+import {
+  type AllowedTags,
+  type AnimateOptions,
+  type Components,
+  defaultUrlTransform,
+  type PluginConfig,
+  Streamdown,
+  type UrlTransform,
+} from "streamdown";
+
+import { ChatCodeBlock } from "@/features/chat/components/code-block/ChatCodeBlock";
+import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
+import { remarkBareListMarker } from "@/features/chat/utils/remarkBareListMarker";
+import { cn } from "@/lib/utils";
+import { useImageDialog } from "@/stores/uiStore";
+
+// Streamdown's sanitize pass isn't user-replaceable; allowedTags merges
+// into it to keep: span/div `className` (remark-math's math placeholders,
+// read by rehype-katex which runs after sanitize) and code `className`/`metastring` (CodeBlock's highlighter + fence meta).
+const ALLOWED_TAGS: AllowedTags = {
+  span: ["className"],
+  div: ["className"],
+  code: ["className", "metastring"],
+};
+
+// Blur-in per word: the library's "both" fill-mode starts words invisible
+// and ends visible, so a fast model dumping many tokens in one commit still
+// reads as intentional; the 250ms ease-out masks batch arrivals.
+const ANIMATION: AnimateOptions = {
+  animation: "blurIn",
+  duration: 250,
+  easing: "ease-out",
+  // Custom stagger disabled — fall back to streamdown's 40ms default.
+  // stagger: 80,
+};
+
+// Math uses streamdown's plugin slot so rehype-katex runs after sanitize/harden,
+// which would strip its trusted markup. Only `$$…$$` is math: a single `$` is
+// currency ("$347.53 … $8"), which remark-math's default renders as a formula.
+const PLUGINS: PluginConfig = {
+  math: {
+    name: "katex",
+    type: "math",
+    remarkPlugin: [remarkMath, { singleDollarTextMath: false }],
+    rehypePlugin: rehypeKatex,
+  },
+};
+
+// gfm is included explicitly: passing remarkPlugins replaces streamdown's default
+// set, so we restate it here alongside the harijiPA flavors (line breaks, smart
+// punctuation, super/subscript).
+const REMARK_PLUGINS = [
+  remarkGfm,
+  remarkBreaks,
+  remarkSmartypants,
+  remarkSupersub,
+  remarkBareListMarker,
+];
+
+interface MarkdownImageProps {
+  src?: string;
+  alt?: string;
+  onOpen: (src: string) => void;
+}
+
+const MarkdownImage: React.FC<MarkdownImageProps> = ({ src, alt, onOpen }) => {
+  if (!src) return null;
+  return (
+    <Image
+      width={500}
+      height={500}
+      alt={alt || "image"}
+      className="mx-auto my-4 cursor-pointer rounded-xl bg-zinc-900 object-contain transition hover:opacity-80"
+      src={src}
+      onClick={() => onOpen(src)}
+      unoptimized
+    />
+  );
+};
+
+const MarkdownImageNode: React.FC<{ src?: string | Blob; alt?: string }> = ({
+  src,
+  alt,
+}) => {
+  const { openDialog } = useImageDialog();
+  // Markdown image sources are always URL strings; ignore the Blob case the
+  // react-markdown prop type technically allows.
+  const imageSrc = typeof src === "string" ? src : undefined;
+  return <MarkdownImage src={imageSrc} alt={alt} onOpen={openDialog} />;
+};
+
+// Built at module scope, not inside the component, so renderers aren't
+// redefined each render; memoized for a stable identity across streaming
+// ticks — a fresh object would defeat streamdown's per-block memoization.
+function buildMarkdownComponents(
+  hideCodeToolbar: boolean | undefined,
+  isStreaming: boolean | undefined,
+  lightBackground: boolean | undefined,
+  overrides: Components | undefined,
+): Components {
+  return {
+    code: ({ className, children, ...props }) => (
+      <ChatCodeBlock
+        className={className}
+        hideToolbar={hideCodeToolbar}
+        {...props}
+      >
+        {children}
+      </ChatCodeBlock>
+    ),
+    h1: ({ ...props }) => (
+      <h1 className="mt-6 mb-4 text-3xl font-bold" {...props} />
+    ),
+    h2: ({ ...props }) => (
+      <h2 className="mt-5 mb-3 text-2xl font-bold" {...props} />
+    ),
+    h3: ({ ...props }) => (
+      <h3 className="mt-4 mb-2 text-xl font-bold" {...props} />
+    ),
+    ul: ({ ...props }) => <ul className="mb-4 list-disc pl-6" {...props} />,
+    ol: ({ ...props }) => <ol className="mb-4 list-decimal pl-6" {...props} />,
+    a: ({ href, children }) => (
+      <CustomAnchor
+        href={href}
+        isStreaming={isStreaming}
+        lightBackground={lightBackground}
+      >
+        {children}
+      </CustomAnchor>
+    ),
+    blockquote: ({ ...props }) => (
+      <blockquote
+        className="my-2 border-gray-300 bg-gray-300/10 py-3 pl-4 italic"
+        {...props}
+      />
+    ),
+    hr: ({ ...props }) => (
+      <hr className="my-8 border-t border-zinc-700" {...props} />
+    ),
+    p: ({ ...props }) => <p className="mb-4 last:mb-0" {...props} />,
+    li: ({ ...props }) => <li className="mb-2 last:mb-0" {...props} />,
+    img: MarkdownImageNode,
+    pre: ({ ...props }) => <pre className="font-serif! text-wrap" {...props} />,
+    table: ({ ...props }) => (
+      <div className="markdown-table my-4 overflow-x-auto rounded-3xl bg-zinc-900 p-3">
+        <style>{`
+                .markdown-table table { border-separate: separate; border-spacing: 0; }
+                .markdown-table tbody tr:first-child td:first-child { border-top-left-radius: 0.75rem; }
+                .markdown-table tbody tr:first-child td:last-child { border-top-right-radius: 0.75rem; }
+                .markdown-table tbody tr:last-child td:first-child { border-bottom-left-radius: 0.75rem; }
+                .markdown-table tbody tr:last-child td:last-child { border-bottom-right-radius: 0.75rem; }
+                .markdown-table tbody tr:last-child td { border-bottom: none; }
+                .markdown-table tbody tr:hover td { background-color: #27272A80; }
+              `}</style>
+        <table
+          className="min-w-full border-separate border-spacing-0 text-sm"
+          {...props}
+        />
+      </div>
+    ),
+    thead: ({ ...props }) => <thead {...props} />,
+    tbody: ({ ...props }) => <tbody {...props} />,
+    tr: ({ ...props }) => <tr className="transition-colors" {...props} />,
+    th: ({ ...props }) => (
+      <th
+        className="px-3 pb-3 pt-1 text-left text-xs font-medium tracking-wide text-zinc-500 bg-zinc-900"
+        {...props}
+      />
+    ),
+    td: ({ ...props }) => (
+      <td
+        className="border-b border-zinc-700/50 bg-zinc-800 px-3 py-3 text-zinc-100"
+        {...props}
+      />
+    ),
+    ...overrides,
+  };
+}
+
+export interface MarkdownRendererProps {
+  content: string;
+  className?: string;
+  isStreaming?: boolean;
+  hideCodeToolbar?: boolean;
+  /**
+   * Render dark text for a light-colored bubble (the `imessage-from-me` user
+   * bubble is `#00bbff` with black text by design). Defaults to the dark-bubble
+   * treatment (inverted prose, white text) used by the bot bubble and modals.
+   */
+  lightBackground?: boolean;
+  /** Per-element overrides merged over the default component map. */
+  components?: Components;
+  /**
+   * Extra URL protocols allowed on links (e.g. ["mention"]), for callers
+   * whose component overrides give such links a custom rendering.
+   */
+  extraLinkProtocols?: string[];
+}
+
+const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
+  content,
+  className,
+  isStreaming,
+  hideCodeToolbar,
+  components,
+  extraLinkProtocols,
+  lightBackground,
+}) => {
+  const urlTransform = useMemo<UrlTransform>(() => {
+    if (!extraLinkProtocols?.length) return defaultUrlTransform;
+    return (url, key, node) =>
+      extraLinkProtocols.some((protocol) => url.startsWith(`${protocol}:`))
+        ? url
+        : defaultUrlTransform(url, key, node);
+  }, [extraLinkProtocols]);
+
+  // Memoized so its identity is stable across streaming ticks. A fresh
+  // components object each render defeats streamdown's per-block memoization,
+  // forcing every block (math, code, tables) to re-render on every token.
+  const mergedComponents = useMemo<Components>(
+    () =>
+      buildMarkdownComponents(
+        hideCodeToolbar,
+        isStreaming,
+        lightBackground,
+        components,
+      ),
+    [hideCodeToolbar, isStreaming, lightBackground, components],
+  );
+
+  return (
+    <div
+      className={cn(
+        "prose fadein-style max-w-none",
+        lightBackground
+          ? "text-black [--tw-prose-body:#000] [--tw-prose-headings:#000] [--tw-prose-bold:#000] [--tw-prose-links:#000] [--tw-prose-code:#000]"
+          : "dark:prose-invert text-white",
+        className,
+      )}
+    >
+      <Streamdown
+        components={mergedComponents}
+        remarkPlugins={REMARK_PLUGINS}
+        plugins={PLUGINS}
+        allowedTags={ALLOWED_TAGS}
+        urlTransform={urlTransform}
+        isAnimating={isStreaming}
+        animated={ANIMATION}
+        parseIncompleteMarkdown
+        controls={false}
+      >
+        {content}
+      </Streamdown>
+    </div>
+  );
+};
+
+export default MarkdownRenderer;

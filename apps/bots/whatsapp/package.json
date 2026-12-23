@@ -1,0 +1,23 @@
+{
+  "name": "@gaia/bot-whatsapp",
+
+  "license": "MIT",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@gaia/shared": "workspace:*",
+    "@kapso/whatsapp-cloud-api": "^0.2.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.11",
+    "typescript": "^7.0.2"
+  }
+}

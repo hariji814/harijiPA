@@ -1,0 +1,69 @@
+{
+  "slug": "todoist-clickup",
+  "toolA": "Todoist",
+  "toolASlug": "todoist",
+  "toolB": "ClickUp",
+  "toolBSlug": "clickup",
+  "tagline": "Bridge personal task capture in Todoist with team project management in ClickUp",
+  "metaTitle": "Todoist + ClickUp Integration: Personal and Team Tasks",
+  "metaDescription": "Capture tasks in Todoist and run them in ClickUp, with completion synced both ways. harijiPA pulls in your assignments. See the setup steps.",
+  "keywords": [
+    "Todoist ClickUp integration",
+    "Todoist ClickUp sync",
+    "ClickUp Todoist automation",
+    "personal task manager ClickUp",
+    "sync Todoist to ClickUp",
+    "ClickUp Todoist workflow"
+  ],
+  "intro": "ClickUp offers team project management with rich hierarchy, custom fields, and reporting capabilities. Todoist is the personal task manager individuals reach for when they need fast, frictionless capture. Many professionals collaborate with their team in the project manager but still rely on the personal one for their own GTD-style inbox, creating a persistent gap between personal intentions and team-visible commitments.\n\nharijiPA bridges this gap by acting as an intelligent relay between the two. Personal action items captured in Todoist can be promoted to ClickUp tasks in the right list and with the right metadata when they need team visibility. Tasks assigned to you flow into your personal inbox so your review happens in one place. Status updates propagate in both directions so neither side falls behind.\n\nThis suits individual contributors who want a personal capture tool without abandoning the workflows their team depends on, and managers who track their own actions privately but need those actions visible to the team for accountability.",
+  "useCases": [
+    {
+      "title": "Capture in Todoist, execute in ClickUp",
+      "description": "Use the fast-capture interface during meetings or on the go, then let harijiPA automatically promote relevant tasks to the team workspace with the correct space, folder, list, and assignee pre-filled based on project context."
+    },
+    {
+      "title": "Pull assigned ClickUp tasks into Todoist",
+      "description": "harijiPA monitors for tasks assigned to you and mirrors them into your personal inbox with due dates and priorities, so your daily review can happen entirely in one app without switching to the team workspace."
+    },
+    {
+      "title": "Sync task completion in both directions",
+      "description": "When you check off a task on one side, harijiPA marks the linked task complete on the other, and vice versa, ensuring your team's project views always reflect your actual progress without manual double-entry."
+    },
+    {
+      "title": "Weekly workload overview",
+      "description": "Each week harijiPA generates a combined view of your personal tasks and team assignments grouped by project, helping you spot overload and balance commitments before deadlines arrive."
+    },
+    {
+      "title": "Meeting action item distribution",
+      "description": "After a meeting where actions are captured personally, harijiPA distributes the relevant items to the appropriate lists for each team member, turning meeting notes into trackable team tasks automatically."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect Todoist and ClickUp to harijiPA",
+      "description": "Authenticate both accounts in harijiPA's integration settings. harijiPA uses OAuth for secure access and only requests permissions for the workspaces and projects you specify."
+    },
+    {
+      "step": "Map projects and define promotion rules",
+      "description": "Define which personal projects correspond to team spaces and lists. Set rules for when harijiPA should automatically promote a task to the team workspace, for example, tasks tagged with a specific label or assigned a certain priority."
+    },
+    {
+      "step": "harijiPA syncs tasks in both directions continuously",
+      "description": "harijiPA monitors both sides for new tasks, assignments, and status changes, propagating updates automatically so your personal and team views always reflect the same reality."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Does harijiPA support ClickUp's custom task statuses?",
+      "answer": "Yes. During setup you can map the personal app's completion states to any custom status in your team workspace. This means tasks can progress through your team's specific workflow stages as they move between tools."
+    },
+    {
+      "question": "Can I sync only specific Todoist projects?",
+      "answer": "Absolutely. You choose exactly which projects participate in the sync. Personal projects like shopping lists or private goals stay in the personal app only, while work projects are bridged to the relevant team spaces."
+    },
+    {
+      "question": "Will harijiPA create duplicate tasks if both tools update at the same time?",
+      "answer": "harijiPA uses unique link identifiers to track the relationship between paired tasks. It applies last-write-wins logic with a short debounce window to resolve simultaneous edits, and alerts you when a conflict cannot be resolved automatically."
+    }
+  ]
+}

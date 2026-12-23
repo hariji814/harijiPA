@@ -1,0 +1,68 @@
+{
+  "slug": "github-notion",
+  "toolA": "GitHub",
+  "toolASlug": "github",
+  "toolB": "Notion",
+  "toolBSlug": "notion",
+  "tagline": "Document your GitHub projects and decisions in Notion automatically",
+  "metaTitle": "GitHub Notion Integration: Release Notes and ADRs in Notion",
+  "metaDescription": "Write ADRs from PR discussions and publish release notes to Notion. harijiPA keeps non-engineers informed about GitHub work. See the setup steps.",
+  "keywords": [
+    "GitHub Notion integration",
+    "GitHub Notion automation",
+    "code documentation Notion",
+    "GitHub to Notion sync",
+    "engineering wiki automation"
+  ],
+  "intro": "Documentation is the first casualty of fast-moving engineering teams. GitHub repositories accumulate context — in commit messages, PR descriptions, and issue discussions — that never makes it into the engineering wiki in Notion. harijiPA bridges the gap by automatically surfacing that intelligence in the wiki.",
+  "useCases": [
+    {
+      "title": "ADR documentation from PR discussions",
+      "description": "When significant architectural decisions are made in PR reviews, harijiPA extracts the decision and creates an Architecture Decision Record (ADR) in Notion for permanent reference."
+    },
+    {
+      "title": "Release notes in Notion",
+      "description": "Every release gets a page automatically populated with merged PRs, resolved issues, and contributor list, providing a permanent changelog in your knowledge base."
+    },
+    {
+      "title": "Repository README sync",
+      "description": "harijiPA monitors README updates and propagates changes to the corresponding project page, keeping documentation consistent between the repository and the wiki."
+    },
+    {
+      "title": "Sprint retrospective data",
+      "description": "harijiPA compiles repository activity data (PRs merged, issues closed, review turnaround time) into a retrospective template before each sprint review."
+    },
+    {
+      "title": "Open issue dashboard",
+      "description": "harijiPA maintains a live database of open GitHub issues across repositories, organized by priority and team, giving product and engineering leadership a single view."
+    }
+  ],
+  "howItWorks": [
+    {
+      "step": "Connect GitHub and Notion to harijiPA",
+      "description": "Authorize harijiPA with your GitHub organization and Notion workspace. Define which repositories to monitor and which sections to write to."
+    },
+    {
+      "step": "Set up documentation workflows",
+      "description": "Configure which repository events generate documentation. Start with release notes and grow to include issue tracking, ADRs, and retrospective data."
+    },
+    {
+      "step": "harijiPA keeps documentation current",
+      "description": "Documentation stays up to date automatically as repository activity occurs, ending the cycle of stale wikis that nobody trusts."
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can harijiPA read existing Notion pages to avoid creating duplicates?",
+      "answer": "Yes. Before creating new content, harijiPA checks whether a page for the same repository, release, or topic already exists and appends to it rather than duplicating."
+    },
+    {
+      "question": "Does harijiPA work with private GitHub repositories?",
+      "answer": "Yes. harijiPA uses your authorized credentials and can access private repositories you have access to, subject to your organization's permissions."
+    },
+    {
+      "question": "Can non-engineers use this to stay informed about repository activity?",
+      "answer": "This is one of the primary use cases. Product managers and stakeholders can get project summaries in the wiki without needing repository access or understanding the code review workflow."
+    }
+  ]
+}
